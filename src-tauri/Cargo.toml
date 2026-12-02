@@ -1,6 +1,6 @@
 [package]
 name = "selah"
-version = "0.1.46"
+version = "0.1.47"
 description = "Selah - Church Presentation Software"
 authors = ["Selah Team"]
 license = "MIT"
