@@ -4,6 +4,8 @@ import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-d
 import { Toaster } from 'sonner'
 import { isDesktop } from './platform'
 import { ConvexConnectionProvider, useConvexConnection } from './providers/ConvexConnectionProvider'
+import { AuthGateProvider, useAuthGate } from './providers/AuthGateProvider'
+import { SignInUnavailable } from './components/auth/SignInUnavailable'
 import { ConvexErrorBoundary } from './components/offline/ConvexErrorBoundary'
 import { LicenseProvider } from './providers/LicenseProvider'
 import { RouteErrorBoundary } from './components/offline/RouteErrorBoundary'
@@ -85,17 +87,29 @@ const ANALYTICS_KEY =
  * remounted Dashboard with everything open in it. Offline, the landing page
  * renders in place (the redirect to /landing is for the connected web app).
  *
- * `<SignedIn>`/`<SignedOut>` both render nothing until Clerk has loaded, and
- * the boot splash is gone by then, so this waits with a spinner instead.
+ * Who is signed in comes from the auth gate rather than straight from Clerk,
+ * which can't answer offline: the desktop app then opens the studio as the
+ * person last signed in here (AuthGateProvider). Both studio cases return the
+ * same <Dashboard /> in the same place, so Clerk answering later, once the
+ * connection is back, doesn't remount it.
  */
 function Home() {
-    const { isSignedIn, isLoaded } = useAuth()
+    const { gate } = useAuthGate()
     const { isOffline } = useConvexConnection()
 
-    if (!isLoaded) return <AppLoading label="Signing you in" />
-    if (isSignedIn) return <Dashboard />
-    if (isDesktop()) return <DesktopWelcome />
-    return isOffline ? <Landing /> : <Navigate to="/landing" replace />
+    switch (gate.kind) {
+        case 'waiting':
+            return <AppLoading label="Signing you in" />
+        case 'signed-in':
+        case 'offline-studio':
+            return <Dashboard />
+        case 'first-sign-in':
+        case 'unreachable':
+            return <SignInUnavailable reason={gate.kind} />
+        case 'signed-out':
+            if (isDesktop()) return <DesktopWelcome />
+            return isOffline ? <Landing /> : <Navigate to="/landing" replace />
+    }
 }
 
 function JoinChurchRoute() {
@@ -280,15 +294,17 @@ function App() {
                           }
                         : {})}
                 >
-                    <ConvexConnectionProvider convexUrl={CONVEX_URL}>
-                        <ConvexErrorBoundary>
-                            <LicenseProvider>
-                                <HashRouter>
-                                    <AppRoutes />
-                                </HashRouter>
-                            </LicenseProvider>
-                        </ConvexErrorBoundary>
-                    </ConvexConnectionProvider>
+                    <AuthGateProvider>
+                        <ConvexConnectionProvider convexUrl={CONVEX_URL}>
+                            <ConvexErrorBoundary>
+                                <LicenseProvider>
+                                    <HashRouter>
+                                        <AppRoutes />
+                                    </HashRouter>
+                                </LicenseProvider>
+                            </ConvexErrorBoundary>
+                        </ConvexConnectionProvider>
+                    </AuthGateProvider>
                 </ClerkProvider>
             </AnalyticsProvider>
         </RouteErrorBoundary>

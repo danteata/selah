@@ -192,14 +192,17 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     }, [isSignedIn, getToken])
 
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+    // Not held back for Clerk: offline it never loads, and the cached licence
+    // must still be read. refreshDesktop reads only the cache until Clerk has
+    // signed someone in, and runs again (new identity) once it has.
     useEffect(() => {
-        if (!isDesktop() || !isLoaded) return
+        if (!isDesktop()) return
         void refreshDesktop()
         intervalRef.current = setInterval(() => void refreshDesktop(), REFRESH_INTERVAL_MS)
         return () => {
             if (intervalRef.current) clearInterval(intervalRef.current)
         }
-    }, [isLoaded, refreshDesktop])
+    }, [refreshDesktop])
 
     // Re-check the license whenever the window regains focus. Checkout opens in
     // the *system browser*, so when the user finishes paying and switches back

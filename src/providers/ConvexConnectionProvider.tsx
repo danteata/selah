@@ -7,6 +7,7 @@ import { useAnalytics } from '../hooks/useAnalytics'
 import { AnalyticsEventType } from '../services/analytics/types'
 import { nullClient } from './NullConvexProvider'
 import { CONVEX_OUTAGE_EVENT, isConvexOutage } from '../utils/convexOutage'
+import { useAuthGate } from './AuthGateProvider'
 import { createContext, useContext } from 'react'
 
 export interface ConvexConnectionState {
@@ -111,6 +112,9 @@ export function ConvexConnectionProvider({
 }) {
     const { isOnline, isOffline: isBrowserOffline } = useOnlineStatus()
     const { trackEvent } = useAnalytics()
+    // The studio opened on a remembered sign-in: Clerk has no token to give
+    // Convex, so it stays offline (changes wait) until Clerk signs them in.
+    const { forceConvexOffline, retrySignIn } = useAuthGate()
 
     // One real client for the life of the app. It reconnects its websocket on
     // its own; replacing it (as the old retry did) leaked the previous one.
@@ -244,7 +248,7 @@ export function ConvexConnectionProvider({
     // takes consecutive failures with the websocket also down.
     const failuresNeeded = everHealthy || socket.everConnected ? FAILURES_BEFORE_OFFLINE : 1
     const unreachable = !socket.connected && consecutiveFailures >= failuresNeeded
-    const isOffline = isPlanLimit || isBrowserOffline || (initialCheckDone && unreachable)
+    const isOffline = isPlanLimit || isBrowserOffline || forceConvexOffline || (initialCheckDone && unreachable)
     const isConvexConnected = !isOffline
 
     // Record transitions, not every probe: setting this on each 30s check
@@ -265,9 +269,12 @@ export function ConvexConnectionProvider({
 
     // Retry re-probes in place. It used to reset the initial check, which
     // replaced the entire app with a "Checking connection..." screen.
+    // It tries Clerk again too: offline at startup, that is what keeps Convex
+    // offline after the network itself is back.
     const retryConnection = useCallback(() => {
+        retrySignIn()
         void checkConnection()
-    }, [checkConnection])
+    }, [checkConnection, retrySignIn])
 
     const connectionState: ConvexConnectionState['connectionState'] = isOffline
         ? (checking ? 'reconnecting' : 'disconnected')
@@ -285,7 +292,7 @@ export function ConvexConnectionProvider({
     }), [isConvexConnected, isOffline, connectionState, isPlanLimit, lastConnectedAt, isOnline, retryConnection])
 
     // Only the very first check holds the app back; later ones never do.
-    if (!initialCheckDone) {
+    if (!initialCheckDone && !forceConvexOffline) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950">
                 <div className="text-center">

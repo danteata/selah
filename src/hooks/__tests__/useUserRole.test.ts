@@ -151,20 +151,20 @@ describe('useUserRole', () => {
         expect(result.current.isCachedSession).toBe(false) // not offline
     })
 
-    it('ignores expired cached session', async () => {
+    // A church offline for weeks still has a service to run: the cached
+    // session has no age limit (signing out is what clears it).
+    it('still uses a cached session weeks old', async () => {
         mockUseQuery.mockReturnValue(undefined)
-        const expired = createCachedSession({
-            cachedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+        const old = createCachedSession({
+            role: 'admin',
+            cachedAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
         })
-        mockGetCachedAuthSession.mockResolvedValue(expired)
+        mockGetCachedAuthSession.mockResolvedValue(old)
 
         const { result } = renderHook(() => useUserRole())
 
-        // Wait for cache check to complete
-        await waitFor(() => expect(result.current.isLoading).toBe(true))
-
-        expect(result.current.role).toBeNull()
-        expect(result.current.currentUser).toBeNull()
+        await waitFor(() => expect(result.current.role).toBe('admin'))
+        expect(result.current.currentUser).not.toBeNull()
     })
 
     // -----------------------------------------------------------------------

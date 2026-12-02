@@ -93,3 +93,9 @@ _Avoid_: next up (for the panel)
 **Live**:
 The panel showing what is on air.
 _Avoid_: program, output (for the panel)
+
+## Connection
+
+**Offline**:
+Selah can't reach its online services, whatever the reason. The desk keeps running on what this computer already holds, and changes wait to be sent.
+_Avoid_: disconnected, no connection

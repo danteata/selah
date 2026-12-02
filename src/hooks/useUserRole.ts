@@ -3,6 +3,7 @@ import { useAuth } from '@clerk/clerk-react'
 import { api } from '../../convex/_generated/api'
 import type { Doc } from '../../convex/_generated/dataModel'
 import { useConvexConnection } from '../providers/ConvexConnectionProvider'
+import { useAuthGate } from '../providers/AuthGateProvider'
 import { getCachedAuthSession, cacheAuthSession, type CachedAuthSession } from './useIndexedDB'
 import { rememberLanUser } from '../services/lan/identity'
 import { useState, useEffect } from 'react'
@@ -24,10 +25,13 @@ export interface UseUserRoleReturn {
     isCachedSession: boolean
 }
 
-const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
-
 export function useUserRole(): UseUserRoleReturn {
-    const { userId: clerkId } = useAuth()
+    // Offline at startup Clerk has no user to give, and the studio runs as the
+    // person last signed in here (AuthGateProvider): their cached session is
+    // the one to read.
+    const { userId } = useAuth()
+    const { offlineClerkId } = useAuthGate()
+    const clerkId = userId ?? offlineClerkId
     const { isAuthenticated } = useConvexAuth()
     const { isOffline } = useConvexConnection()
 
@@ -50,11 +54,10 @@ export function useUserRole(): UseUserRoleReturn {
         const loadCache = async () => {
             let session: CachedAuthSession | null = null
             try {
+                // No age limit: a church offline for weeks still has a service
+                // to run. Signing out clears it; the licence has its own grace.
                 const cached = clerkId ? await getCachedAuthSession(clerkId) : undefined
-                if (cached) {
-                    const age = Date.now() - new Date(cached.cachedAt).getTime()
-                    if (age < SESSION_MAX_AGE_MS) session = cached
-                }
+                if (cached) session = cached
             } catch (err) {
                 console.warn('[useUserRole] Failed to load cached session:', err)
             } finally {

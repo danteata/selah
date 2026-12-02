@@ -27,6 +27,10 @@ import { SubscriptionBanner } from '../components/licensing/SubscriptionBanner'
 import type { Slide, ExtendedFileT } from '../types'
 import type { TemplateItem, SlideType } from '../hooks/useTemplates'
 import { clearSignedOutUser } from '../services/auth/signOutCleanup'
+import { useAuthGate } from '../providers/AuthGateProvider'
+import { useConvexConnection } from '../providers/ConvexConnectionProvider'
+import { useConfirmDialog } from '../components/modals/ConfirmDialog'
+import { SignInAgainBanner } from '../components/auth/SignInAgainBanner'
 import { prewarmSemanticSearch } from '../services/sermon-listener/localEmbeddings'
 import { keepMusicSearchWarm } from '../services/songs/musicSearchWarmup'
 import { useScheduleOutboxSync } from '../hooks/useScheduleOutboxSync'
@@ -55,6 +59,9 @@ const PromoCodeManager = lazy(() => import('../components/admin').then((m) => ({
 export default function Dashboard() {
     const { user: clerkUser } = useClerk()
     const { signOut } = useClerk()
+    const { offlineName, signOutOffline } = useAuthGate()
+    const { isOffline } = useConvexConnection()
+    const { confirm: confirmSignOut, ConfirmDialog: SignOutConfirmDialog } = useConfirmDialog()
 
     const activeSchedule = useAppStore((state) => state.activeSchedule)
     const undo = useAppStore((state) => state.undo)
@@ -455,8 +462,25 @@ export default function Dashboard() {
             onToggleTheme={toggleTheme}
             activeSchedule={activeSchedule}
             user={{
-                name: clerkUser?.firstName || clerkUser?.username || 'User',
+                name: clerkUser?.firstName || clerkUser?.username || offlineName?.split(' ')[0] || 'User',
                 onSignOut: async () => {
+                    // Offline, Clerk can't be told now, and signing out forgets
+                    // the person this computer opens the studio as: say so.
+                    if (isOffline) {
+                        const ok = await confirmSignOut({
+                            title: 'Sign out while offline?',
+                            message: "You're offline. You won't be able to sign back in until you're connected.",
+                            type: 'warning',
+                            confirmText: 'Sign out',
+                            cancelText: 'Stay signed in',
+                        })
+                        if (!ok) return
+                        trackEvent(AnalyticsEventType.USER_SIGNED_OUT, {
+                            method: 'menu',
+                        })
+                        await signOutOffline()
+                        return
+                    }
                     trackEvent(AnalyticsEventType.USER_SIGNED_OUT, {
                         method: 'menu',
                     })
@@ -467,7 +491,9 @@ export default function Dashboard() {
             showAdminPanel={showAdminPanel}
             onToggleAdminPanel={() => setShowAdminPanel(prev => !prev)}
         >
+            <SignInAgainBanner />
             <SubscriptionBanner />
+            <SignOutConfirmDialog />
 
             {classicWorkspace ? <StudioWorkspace /> : <DeskWorkspace />}
 
