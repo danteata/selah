@@ -45,7 +45,7 @@ function follow(overrides: Partial<FollowerSettings> = {}) {
     const world = { singing: false, liveVerse: null as DetectedVerse | null }
     const llm = { configured: false, delay: 0, result: [] as DetectedVerse[] }
     const settings: FollowerSettings = {
-        minConfidence: 'medium', autoLookup: true, autoDisplay: true, enableVoiceCommands: true, language: 'en-US',
+        minConfidence: 'medium', autoLookup: true, autoDisplay: true, autoDisplayLevel: 'likely', enableVoiceCommands: true, language: 'en-US',
         ...overrides,
     }
     let semanticDelay = 0
@@ -216,6 +216,149 @@ describe('scripture follower: explicit references', () => {
 
         expect(f.current()).toBe('Joshua 24:1')
         expect(f.shown()).toEqual(['Hebrews 13:1'])
+    })
+})
+
+describe('scripture follower: auto-show on, only clear references', () => {
+    const clearOnly = (overrides: Partial<FollowerSettings> = {}) => follow({ autoDisplayLevel: 'clear', ...overrides })
+
+    // Said the ordinary way these are only medium confidence, so confidence
+    // can't be what decides.
+    it.each([
+        ['Turn with me to John 3:16.', 'John 3:16'],
+        ['As it says in John chapter three verse sixteen.', 'John 3:16'],
+        ['Romans 8 verse 28.', 'Romans 8:28'],
+        ['John 3 16.', 'John 3:16'],
+    ])('puts up a verse named in full: %s', async (said, reference) => {
+        const f = clearOnly()
+        await f.say(said)
+        expect(f.shown()).toEqual([reference])
+    })
+
+    it.each([
+        ['Turn with me to John 3:16.', 'John 3:16'],
+        ['As it says in John chapter three verse sixteen.', 'John 3:16'],
+    ])('and does so with voice commands off: %s', async (said, reference) => {
+        const f = clearOnly({ enableVoiceCommands: false })
+        await f.say(said)
+        expect(f.shown()).toEqual([reference])
+    })
+
+    it('a chapter named without its verse is listed and current, but not put up', async () => {
+        for (const said of ['Joshua 24.', JOSHUA_24]) {
+            const f = clearOnly()
+            await f.say(said)
+            expect(f.heard()).toEqual(['Joshua 24:1'])
+            expect(f.current()).toBe('Joshua 24:1')
+            expect(f.lookUps()).toEqual(['Joshua 24:1→nothing'])
+        }
+    })
+
+    it('the verse that completes a chapter held back goes up itself', async () => {
+        for (const said of ['Joshua 24.', JOSHUA_24]) {
+            const f = clearOnly()
+            await f.say(said)
+            await f.say('Verse 15.')
+            expect(f.lookUps().at(-1)).toBe('Joshua 24:15→project')
+        }
+    })
+
+    it('a bare number completes it too ("Hebrews 13" … "Five.")', async () => {
+        const f = clearOnly()
+        await f.say('Hebrews 13.')
+        await f.say('Five.')
+        expect(f.lookUps().at(-1)).toBe('Hebrews 13:5→project')
+    })
+
+    it('once the chapter is on screen, its next verse rewrites that slide', async () => {
+        const f = clearOnly()
+        await f.say('John 3:16.')
+        f.world.liveVerse = verse('John 3:16')
+        await f.wait(4 * SECOND)
+        await f.say('Verse 18.')
+        expect(f.lookUps().at(-1)).toBe('John 3:18→refresh-live')
+    })
+
+    it('a passage recognised from the words is a suggestion, however close the match', async () => {
+        const f = clearOnly()
+        f.semanticWillMatch(match('Romans 8:28', 0.95))
+        await f.say('The scripture says all things work together for good to them that love God.')
+        expect(f.heard()).toEqual(['Romans 8:28'])
+        expect(f.shown()).toEqual([])
+    })
+
+    it('so is a well-known line, and an answer from the LLM pass', async () => {
+        const f = clearOnly()
+        await f.say('The Lord is my shepherd, I shall not want.')
+        f.llm.configured = true
+        f.llm.result = [verse('Micah 6:8')]
+        await f.say('He has shown thee, O man, what is good.')
+        await f.wait(4 * SECOND)
+        expect(f.heard()).toEqual(expect.arrayContaining(['Psalms 23:1', 'Micah 6:8']))
+        expect(f.shown()).toEqual([])
+    })
+
+    it('a suggestion goes up when the speaker then names it', async () => {
+        for (const enableVoiceCommands of [true, false]) {
+            const f = clearOnly({ enableVoiceCommands })
+            f.semanticWillMatch(match('Romans 8:28', 0.8))
+            await f.say('The scripture says all things work together for good to them that love God.')
+            await f.wait(5 * SECOND)
+            await f.say('That is Romans chapter 8 verse 28.')
+            expect(f.shown()).toEqual(['Romans 8:28'])
+            // Still in the window, but said only once.
+            await f.wait(5 * SECOND)
+            await f.say('And we hold on to that promise this morning.')
+            expect(f.shown()).toEqual(['Romans 8:28'])
+        }
+    })
+
+    it('"next verse" moves on from the screen, not from a suggestion', async () => {
+        const f = clearOnly()
+        await f.say('John 3:16.')
+        f.world.liveVerse = verse('John 3:16')
+        // Long enough that John 3 is no longer the passage being read.
+        await f.wait(125 * SECOND)
+        f.semanticWillMatch(match('Romans 8:28', 0.95))
+        await f.say('The scripture says all things work together for good to them that love God.')
+        expect(f.current()).toBe('Romans 8:28')
+        await f.say('Next verse.')
+        expect(f.lookUps().at(-1)).toBe('John 3:17→refresh-live')
+    })
+
+    it('a verse number belongs to the chapter announced, though a suggestion came between', async () => {
+        const f = clearOnly()
+        f.world.liveVerse = verse('John 3:16')
+        await f.say('Joshua 24.')
+        await f.wait(5 * SECOND)
+        f.semanticWillMatch(match('Joshua 24:14', 0.8))
+        await f.say('Now therefore fear the Lord, and serve him in sincerity and in truth.')
+        expect(f.current()).toBe('Joshua 24:14')
+        await f.say('Verse 15.')
+        expect(f.lookUps().at(-1)).toBe('Joshua 24:15→project')
+    })
+
+    it('naming the chapter of a suggestion ties the next verse number to it', async () => {
+        const f = clearOnly()
+        f.world.liveVerse = verse('John 3:16')
+        f.semanticWillMatch(match('Joshua 24:15', 0.8))
+        await f.say('The scripture says as for me and my house, we will serve the Lord.')
+        await f.wait(5 * SECOND)
+        await f.say('Joshua 24.')
+        await f.say('Verse 14.')
+        expect(f.shown()).toEqual(['Joshua 24:14'])
+    })
+
+    it('a passage asked for still goes up', async () => {
+        const f = clearOnly()
+        await f.say('Open Joshua 24.')
+        expect(f.lookUps()).toEqual(['Joshua 24:1→project'])
+    })
+
+    it('the choice changes nothing while auto-show is off', async () => {
+        const f = clearOnly({ autoDisplay: false })
+        await f.say('John 3:16.')
+        expect(f.shown()).toEqual([])
     })
 })
 

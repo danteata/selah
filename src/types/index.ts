@@ -559,8 +559,13 @@ export interface AppSettings {
         transcriptionProvider?: 'web-speech' | 'native'
         /** Enable VAD (Voice Activity Detection) for smart chunking - works with desktop-whisper */
         useVAD?: boolean
-        /** Auto-display detected verses */
+        /** Auto-show: put heard verses on air without waiting for the operator. */
         autoDisplay?: boolean
+        /**
+         * Which heard verses auto-show puts up: only references the speaker
+         * named in full (`clear`, the default), or likely matches too.
+         */
+        autoDisplayLevel?: 'clear' | 'likely'
         /** Auto-lookup detected verses */
         autoLookup?: boolean
         /** Language for speech recognition */

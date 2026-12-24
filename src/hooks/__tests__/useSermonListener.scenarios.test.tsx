@@ -219,7 +219,7 @@ async function flush() {
 
 async function listen(options: SermonListenerOptions = {}, { strict = false } = {}) {
     const hook = renderHook(
-        () => useSermonListener({ autoLookup: true, autoDisplay: true, enableSemanticDetection: true, ...options }),
+        () => useSermonListener({ autoLookup: true, autoDisplay: true, autoDisplayLevel: 'likely', enableSemanticDetection: true, ...options }),
         strict ? { wrapper: StrictMode } : undefined,
     )
     await flush()
@@ -347,7 +347,7 @@ describe('sermon listener: starting and stopping', () => {
     // Start pressed before the engine check on mount had answered used to be
     // refused as "not supported".
     it('a Start pressed before the engine check has answered waits for it', async () => {
-        const hook = renderHook(() => useSermonListener({ autoDisplay: true }))
+        const hook = renderHook(() => useSermonListener({ autoDisplay: true, autoDisplayLevel: 'likely' }))
         let started = false
         await act(async () => {
             started = await hook.result.current.start()

@@ -18,6 +18,8 @@ export interface ActiveReferenceContext {
     book: string
     chapter: number
     setAt: number
+    /** Whether the speaker named this chapter, rather than Selah working it out. */
+    announced?: boolean
 }
 
 const DEFAULT_TTL_MS = 120_000
@@ -196,6 +198,7 @@ export function resolveBareReferences(
             startIndex: match.startIndex,
             endIndex: match.endIndex,
             confidence: 'medium',
+            named: context.announced ? 'verse' : undefined,
             detectionType: 'regex',
         })
     }
@@ -272,6 +275,7 @@ export function resolveStandaloneNumberContinuation(
                 startIndex: 0,
                 endIndex: trimmed.length,
                 confidence: 'medium',
+                named: context.announced ? 'verse' : undefined,
                 detectionType: 'regex',
             }]
         }
@@ -295,6 +299,7 @@ export function resolveStandaloneNumberContinuation(
         startIndex: 0,
         endIndex: trimmed.length,
         confidence: 'medium',
+        named: context.announced ? 'verse' : undefined,
         detectionType: 'regex',
     }]
 }

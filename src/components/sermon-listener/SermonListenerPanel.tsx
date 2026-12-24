@@ -15,6 +15,7 @@ import { useSermonListenerContext, useSermonListenerEnabled } from './SermonList
 import { SermonListenerWizard, isSermonListenerWizardComplete } from './SermonListenerWizard'
 import { useTranscripts } from '../../hooks/useTranscripts'
 import { useAppStore } from '../../store/appStore'
+import { DEFAULT_AUTO_SHOW_LEVEL } from '../../services/sermon-listener/scriptureFollower'
 import { formatVerseForDisplay } from '../../services/sermon-listener/verseDetection'
 import { Mic, Square, BookOpen, Loader2, Save, FileText, ChevronDown, ChevronUp, X, Calendar, Book, Trash2, NotebookPen, Minimize2, AlertCircle, Check, Cloud, CloudOff, Download, Copy, MoreHorizontal, Music, Sparkles } from 'lucide-react'
 import type { VoiceCommand } from '../../services/sermon-listener/voiceCommandDetection'
@@ -121,7 +122,7 @@ function SermonListenerPanelInner({
     const songAutoDetect = useAppStore((state) => state.songTracking.autoDetect)
     const setSongAutoDetect = useAppStore((state) => state.setSongAutoDetect)
 
-    // Auto-display detected verses. This is the SAME persisted setting the
+    // Auto-show heard verses. This is the SAME persisted setting the
     // listener reads (settings.sermonListener.autoDisplay) and the Settings
     // screen writes — not local state — so the checkbox actually takes effect
     // and stays in sync everywhere. (Song slide auto-advance is a separate
@@ -129,6 +130,12 @@ function SermonListenerPanelInner({
     const appSettings = useAppStore((state) => state.settings)
     const setAppSettings = useAppStore((state) => state.setAppSettings)
     const autoDisplayEnabled = appSettings.sermonListener?.autoDisplay ?? autoDisplay
+    const autoShowLevel = appSettings.sermonListener?.autoDisplayLevel ?? DEFAULT_AUTO_SHOW_LEVEL
+    const autoShowTitle = !autoDisplayEnabled
+        ? 'Auto-show heard verses (off)'
+        : autoShowLevel === 'clear'
+            ? 'Auto-show heard verses (on, only clear references)'
+            : 'Auto-show heard verses (on, likely matches too)'
     const setAutoDisplayEnabled = (value: boolean) => {
         setAppSettings({
             ...appSettings,
@@ -459,11 +466,13 @@ function SermonListenerPanelInner({
                     </span>
                 )}
 
-                {/* Auto-display detected verses - icon toggle (compact, keeps Stop button on-screen at narrow panel widths) */}
+                {/* Auto-show heard verses - icon toggle (compact, keeps Stop button on-screen at narrow panel widths) */}
                 <button
                     onClick={() => setAutoDisplayEnabled(!autoDisplayEnabled)}
                     className={`flex items-center justify-center w-6 h-6 rounded-md flex-shrink-0 transition-all ${autoDisplayEnabled ? 'bg-[var(--accent-teal)]/15 text-[var(--accent-teal)]' : 'text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300'}`}
-                    title={`Auto-display detected Bible verses on the live output (${autoDisplayEnabled ? 'on' : 'off'})`}
+                    title={autoShowTitle}
+                    aria-label={autoShowTitle}
+                    aria-pressed={autoDisplayEnabled}
                 >
                     <Book className="w-3.5 h-3.5" />
                 </button>

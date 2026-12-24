@@ -27,6 +27,18 @@ _Avoid_: verse tracker, verse detector
 A verse the scripture follower has recognised during the current listening session, whether or not it was shown.
 _Avoid_: detected verse
 
+**Auto-show**:
+Putting a heard verse on air without waiting for the operator. It is off unless a church turns it on.
+_Avoid_: auto-display
+
+**Clear reference**:
+A heard verse the speaker named by book, chapter and verse, in one breath or two.
+_Avoid_: high-confidence match
+
+**Likely match**:
+A heard verse worked out some other way: a chapter named without its verse, or a passage recognised from the words quoted.
+_Avoid_: medium-confidence match
+
 **Reading context**:
 The passage the preacher is currently taken to be in, used to make sense of partial references such as "verse 16" or "the next verse".
 _Avoid_: active reference
@@ -104,7 +116,7 @@ _Avoid_: preview (for this panel), queue, slide list
 
 **Queued slide**:
 The slide the operator has picked to go on air next, waiting for them to send it.
-_Avoid_: active slide, selected slide
+_Avoid_: staged slide, active slide, selected slide
 
 **Next up**:
 The slide after the one on air in the service order. Nobody picks it; it is simply what comes next.

@@ -52,11 +52,21 @@ export interface LlmExtractor {
     extract(text: string, alreadyDetected: string[], signal: AbortSignal): Promise<{ newVerses: DetectedVerse[] }>
 }
 
+/**
+ * Which heard verses auto-show may put up. `clear`: only ones the speaker
+ * named by book, chapter and verse. `likely`: also a chapter named without its
+ * verse, and passages recognised from the words quoted.
+ */
+export type AutoShowLevel = 'clear' | 'likely'
+export const DEFAULT_AUTO_SHOW_LEVEL: AutoShowLevel = 'clear'
+
 /** Settings, read afresh on every utterance so a change mid-service applies at once. */
 export interface FollowerSettings {
     minConfidence: Confidence
     autoLookup: boolean
     autoDisplay: boolean
+    /** Only consulted while `autoDisplay` is on. Doesn't affect which verses are listed. */
+    autoDisplayLevel: AutoShowLevel
     enableVoiceCommands: boolean
     language: string
 }
@@ -348,15 +358,16 @@ export class ScriptureFollower {
             this.scheduleLlmExtraction(recentText)
         }
 
-        const { newVerses, reActivatedRefs } = this.detectExplicit(recentText, windowOffset, latestChunk, settings.minConfidence)
+        const { newVerses, reActivated } = this.detectExplicit(recentText, windowOffset, latestChunk, settings.minConfidence)
         const hasRegexVerses = newVerses.length > 0
-        const hasReActivated = reActivatedRefs.length > 0
+        const hasReActivated = reActivated.length > 0
+        const newlyNamed = this.markNamed(reActivated)
 
         if (hasRegexVerses) {
             this.regexGeneration++
             this.takeNewExplicit(newVerses)
         } else if (hasReActivated) {
-            this.reactivateExplicit(reActivatedRefs)
+            this.reactivateExplicit(reActivated, newlyNamed)
         }
 
         this.searchSemantically(cleanText, text, latestChunk, newVerses, {
@@ -442,6 +453,48 @@ export class ScriptureFollower {
         return stamped
     }
 
+    /**
+     * Note which heard verses the speaker has now named outright. Returns the
+     * reference of one that until now was only a likely match, if any.
+     */
+    private markNamed(verses: Pick<DetectedVerse, 'reference' | 'named'>[]): string | null {
+        const named = new Set(verses.filter((v) => v.named === 'verse').map((v) => v.reference))
+        const upgraded = this.snapshot.heardVerses.filter((v) => named.has(v.reference) && v.named !== 'verse')
+        if (upgraded.length === 0) return null
+        this.update({
+            heardVerses: this.snapshot.heardVerses.map((v) => (upgraded.includes(v) ? { ...v, named: 'verse' as const } : v)),
+        })
+        return upgraded[0].reference
+    }
+
+    /** A verse now being read, as the context for a bare "verse 6" that follows. */
+    private contextFor(verse: DetectedVerse): ActiveReferenceContext {
+        const prior = this.readingContext
+        const sameChapter = !!prior && prior.book === verse.book && prior.chapter === verse.chapter
+        return { ...updateContextFromVerse(verse), announced: !!verse.named || (sameChapter && !!prior.announced) }
+    }
+
+    /**
+     * The speaker named only the chapter of the verse already current, which
+     * therefore stays. If that verse was a likely match, its chapter no longer
+     * is, so a "verse 15" that follows belongs to it.
+     */
+    private noteChapterNamed(): void {
+        const cur = this.snapshot.currentVerse
+        if (cur && !cur.named) this.update({ currentVerse: { ...cur, named: 'chapter' } })
+    }
+
+    /** Auto-show is on, and limited to references the speaker named in full. */
+    private showsOnlyClear(): boolean {
+        const { autoDisplay, autoDisplayLevel } = this.options.settings()
+        return autoDisplay && autoDisplayLevel === 'clear'
+    }
+
+    /** Whether auto-show may put this up without the operator. */
+    private mayAutoShow(clear: boolean): boolean {
+        return this.options.settings().autoDisplay && (clear || !this.showsOnlyClear())
+    }
+
     private emit(decision: FollowerDecision): void {
         if (!this.disposed) this.options.decide(decision)
     }
@@ -462,14 +515,15 @@ export class ScriptureFollower {
      * completes the reference a command just set ("Hebrews 13" … "Five.") is
      * the rest of that navigation, not a competing one. `confidence`, when
      * given, keeps a low-confidence match in the list for the operator rather
-     * than putting it up.
+     * than putting it up. `clear` says the speaker named this verse outright
+     * just now, which is all auto-show puts up unless told otherwise.
      */
-    private offer(verse: DetectedVerse, { continuesSameReference = false, confidence }: { continuesSameReference?: boolean; confidence?: Confidence } = {}): void {
-        const { autoLookup, autoDisplay } = this.options.settings()
+    private offer(verse: DetectedVerse, { clear, continuesSameReference = false, confidence }: { clear: boolean; continuesSameReference?: boolean; confidence?: Confidence }): void {
+        const { autoLookup } = this.options.settings()
         if (!autoLookup || this.inVersionSwitchCooldown()) return
         if (this.inNavigationCooldown() && !continuesSameReference) return
         const confident = confidence === undefined || confidence !== 'low'
-        this.emit({ type: 'look-up', verse, then: autoDisplay && confident ? 'project' : 'nothing' })
+        this.emit({ type: 'look-up', verse, then: confident && this.mayAutoShow(clear) ? 'project' : 'nothing' })
     }
 
     // ----- voice commands --------------------------------------------------
@@ -530,10 +584,17 @@ export class ScriptureFollower {
     /** Run one command. True for a version switch or a navigation. */
     private runCommand(cmd: VoiceCommand): boolean {
         const now = Date.now()
-        const current = () => this.snapshot.currentVerse || this.options.world.liveVerse()
+        // "Next verse" means the one after what the room is reading. With only
+        // clear references going up, a likely match can be current without
+        // being on screen; moving on from it would put its passage up.
+        const current = () => {
+            const cur = this.snapshot.currentVerse
+            if (cur && !cur.named && this.showsOnlyClear()) return this.options.world.liveVerse() || cur
+            return cur || this.options.world.liveVerse()
+        }
         const navigateTo = (verse: DetectedVerse, then: 'refresh-live' | 'project' | 'nothing', supersedes?: string | null) => {
             this.update({ currentVerse: verse })
-            this.readingContext = updateContextFromVerse(verse)
+            this.readingContext = this.contextFor(verse)
             this.navigationCooldownUntil = now + COMMAND_COOLDOWN_MS
             this.emit({ type: 'look-up', verse, then, supersedes })
         }
@@ -574,15 +635,24 @@ export class ScriptureFollower {
                 const cur = current()
                 const target = cmd.targetVerse
                 if (cur && target && target >= 1) {
-                    const goto = verseAt(cur, cur.book, cur.chapter, target)
+                    const goto: DetectedVerse = {
+                        ...verseAt(cur, cur.book, cur.chapter, target),
+                        ...(cur.named ? { named: 'verse' as const } : {}),
+                    }
                     this.options.semantic()?.setReadingContext(cur.book, cur.chapter, target)
                     // A spoken "verse N" names a reference as surely as the
                     // full form does — it just borrows the book and chapter
                     // from the announcement before it. Recording it is what
                     // stops the same words being re-detected as a new
                     // reference minutes later.
-                    this.recordAnnouncedVerse(goto)
-                    navigateTo(goto, 'refresh-live')
+                    const supersedes = this.recordAnnouncedVerse(goto)
+                    // "Joshua 24" … "verse 15" is one clear reference in two
+                    // breaths. The chapter alone was held back, so there is no
+                    // slide of it to rewrite: the verse goes up itself.
+                    const live = this.options.world.liveVerse()
+                    const chapterIsLive = live?.book === cur.book && live.chapter === cur.chapter
+                    if (cur.named === 'chapter' && this.showsOnlyClear() && !chapterIsLive) navigateTo(goto, 'project', supersedes)
+                    else navigateTo(goto, 'refresh-live')
                 }
                 return true
             }
@@ -598,7 +668,10 @@ export class ScriptureFollower {
                         raw: `${book} ${chapter}`, reference: `${book} ${chapter}:1`, book, chapter, verseStart: 1,
                         startIndex: 0, endIndex: 0, confidence: cmd.confidence,
                     }
-                    if (verse == null && isSpecificityDowngrade(this.snapshot.currentVerse, chapterOnly)) return true
+                    if (verse == null && isSpecificityDowngrade(this.snapshot.currentVerse, chapterOnly)) {
+                        this.noteChapterNamed()
+                        return true
+                    }
                     const goto: DetectedVerse = {
                         book,
                         chapter,
@@ -607,6 +680,7 @@ export class ScriptureFollower {
                         raw: `${book} ${chapter}:${verse || 1}`,
                         reference: `${book} ${chapter}:${verse || 1}`,
                         confidence: 'high',
+                        named: verse == null ? 'chapter' : 'verse',
                         startIndex: 0,
                         endIndex: 0,
                     }
@@ -624,8 +698,8 @@ export class ScriptureFollower {
                     //
                     // Put up when asked for ("open", "go to", "turn to" — high
                     // confidence); a reference only mentioned goes up when
-                    // auto-display is on, like any other heard verse.
-                    const putUp = cmd.confidence === 'high' || this.options.settings().autoDisplay
+                    // auto-show allows it, like any other heard verse.
+                    const putUp = cmd.confidence === 'high' || this.mayAutoShow(verse != null)
                     navigateTo(goto, putUp ? 'project' : 'nothing', supersedes)
                 }
                 return true
@@ -713,6 +787,8 @@ export class ScriptureFollower {
             lastActivatedAt: now,
             retriggerCount: 0,
         }], { without: superseded })
+        // It may have been listed already as a likely match.
+        this.markNamed([verse])
 
         return superseded ?? null
     }
@@ -777,11 +853,11 @@ export class ScriptureFollower {
 
         const minLevel = CONFIDENCE_ORDER[minConfidence]
         const fresh: DetectedVerse[] = []
-        const reActivatedRefs: string[] = []
+        const reActivated: DetectedVerse[] = []
         for (const verse of verses) {
             if (CONFIDENCE_ORDER[verse.confidence] < minLevel) continue
             if (this.known.has(verse.reference)) {
-                reActivatedRefs.push(verse.reference)
+                reActivated.push(verse)
                 continue
             }
             fresh.push({ ...verse, detectionType: 'regex' as const })
@@ -795,7 +871,7 @@ export class ScriptureFollower {
             verse.isBestMatch = true
             this.known.add(verse.reference)
         }
-        return { newVerses, reActivatedRefs }
+        return { newVerses, reActivated }
     }
 
     private takeNewExplicit(newVerses: DetectedVerse[]): void {
@@ -814,7 +890,10 @@ export class ScriptureFollower {
         // seconds after a more specific verse of that chapter was resolved;
         // its chapter-only reading (verse 1, medium confidence) must not
         // revert the display. Reproduced live with Joshua 24:15 → 24:1.
-        if (isSpecificityDowngrade(this.snapshot.currentVerse, latest)) return
+        if (isSpecificityDowngrade(this.snapshot.currentVerse, latest)) {
+            if (latest.named) this.noteChapterNamed()
+            return
+        }
 
         this.update({ currentVerse: latest })
         this.emit({ type: 'detected', verse: latest, detectionType: 'regex', verseCount: stamped.length })
@@ -823,8 +902,8 @@ export class ScriptureFollower {
         // rest of that navigation, not a competing one — see `offer`.
         const prior = this.readingContext
         const continuesSameReference = !!prior && prior.book === latest.book && prior.chapter === latest.chapter
-        this.readingContext = updateContextFromVerse(latest)
-        this.offer(latest, { continuesSameReference })
+        this.readingContext = this.contextFor(latest)
+        this.offer(latest, { clear: latest.named === 'verse', continuesSameReference })
     }
 
     /**
@@ -835,20 +914,24 @@ export class ScriptureFollower {
      * Only the first is acted on, but every one of them is still matching and
      * has its time refreshed — otherwise one that never comes first would
      * look falsely silent later and hijack the screen.
+     *
+     * `newlyNamed` is a likely match the speaker has just named. If auto-show
+     * held it back for being only likely, it goes up now, silence or not.
      */
-    private reactivateExplicit(reActivatedRefs: string[]): void {
+    private reactivateExplicit(reActivated: DetectedVerse[], newlyNamed: string | null): void {
         const now = Date.now()
-        const reference = reActivatedRefs[0]
+        const heldBack = this.showsOnlyClear() ? newlyNamed : null
+        const reference = heldBack ?? reActivated[0].reference
         if (!this.snapshot.heardVerses.some((v) => v.reference === reference)) return
         const lastMatch = this.lastMatchAt.get(reference) || 0
         const hasBeenSilent = lastMatch > 0 && now - lastMatch >= REACTIVATE_AFTER_SILENCE_MS
-        for (const ref of reActivatedRefs) this.lastMatchAt.set(ref, now)
-        if (!hasBeenSilent) return
+        for (const v of reActivated) this.lastMatchAt.set(v.reference, now)
+        if (!hasBeenSilent && !heldBack) return
 
         const verse = this.restamp(reference, now)
         if (!verse) return
         this.update({ currentVerse: verse })
-        this.offer(verse)
+        this.offer(verse, { clear: reActivated.some((v) => v.reference === reference && v.named === 'verse') })
     }
 
     // ----- semantic matches -----------------------------------------------
@@ -979,6 +1062,7 @@ export class ScriptureFollower {
                     chapter: match.chapter,
                     verseStart: match.verse,
                     confidence,
+                    named: isAnnouncedChapter && context?.announced ? 'chapter' : undefined,
                     startIndex: 0,
                     endIndex: text.length,
                     detectionType: 'semantic' as const,
@@ -1021,7 +1105,7 @@ export class ScriptureFollower {
             if (canClaimDisplay && !chunk.hasRegexVerses && !isStale && !isSpecificityDowngrade(this.snapshot.currentVerse, best)) {
                 this.update({ currentVerse: best })
                 this.emit({ type: 'detected', verse: best, detectionType: 'semantic', verseCount: stamped.length })
-                this.offer(best, { confidence: best.confidence })
+                this.offer(best, { clear: false, confidence: best.confidence })
             }
             return
         }
@@ -1040,7 +1124,7 @@ export class ScriptureFollower {
             const verse = this.restamp(reference, now)
             if (!verse) return
             this.update({ currentVerse: verse })
-            this.offer(verse, { confidence })
+            this.offer(verse, { clear: false, confidence })
         }
     }
 
@@ -1107,9 +1191,9 @@ export class ScriptureFollower {
         if (isSpecificityDowngrade(this.snapshot.currentVerse, latest)) return
 
         this.update({ currentVerse: latest })
-        this.readingContext = updateContextFromVerse(latest)
+        this.readingContext = this.contextFor(latest)
         this.emit({ type: 'detected', verse: latest, detectionType: 'llm', verseCount: stamped.length })
-        this.offer(latest, { confidence: latest.confidence })
+        this.offer(latest, { clear: false, confidence: latest.confidence })
     }
 }
 

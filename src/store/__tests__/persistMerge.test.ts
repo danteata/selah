@@ -27,4 +27,34 @@ describe('restoring persisted settings', () => {
         expect(migrated).not.toHaveProperty('bibleVersions')
         expect(migrated.bannerVisible).toBe(false)
     })
+
+    describe('auto-show, on upgrading from before it had levels', () => {
+        const upgrade = async (sermonListener: Record<string, unknown> | undefined, from = 1) => {
+            const migrated = (await useAppStore.persist.getOptions().migrate!({ settings: { sermonListener } }, from)) as {
+                settings: { sermonListener?: Record<string, unknown> }
+            }
+            return migrated.settings.sermonListener
+        }
+
+        it('keeps likely matches for a church that has used it', async () => {
+            expect(await upgrade({ autoDisplay: true, language: 'en-GB' })).toEqual({
+                autoDisplay: true, language: 'en-GB', autoDisplayLevel: 'likely',
+            })
+            expect(await upgrade({ autoDisplay: true }, 0)).toMatchObject({ autoDisplayLevel: 'likely' })
+        })
+
+        it('counts one that switched it off after the sermon as having used it', async () => {
+            expect(await upgrade({ autoDisplay: false })).toEqual({ autoDisplay: false, autoDisplayLevel: 'likely' })
+        })
+
+        it('leaves everyone else on the default', async () => {
+            expect(await upgrade({ language: 'en-GB' })).toEqual({ language: 'en-GB' })
+            expect(await upgrade(undefined)).toBeUndefined()
+        })
+
+        it('does not touch a choice already made', async () => {
+            expect(await upgrade({ autoDisplay: true }, 2)).toEqual({ autoDisplay: true })
+            expect(await upgrade({ autoDisplay: true, autoDisplayLevel: 'clear' })).toMatchObject({ autoDisplayLevel: 'clear' })
+        })
+    })
 })
