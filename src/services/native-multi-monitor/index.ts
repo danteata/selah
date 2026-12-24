@@ -74,7 +74,8 @@ async function getTauriApis() {
     try {
         const { invoke } = await import('@tauri-apps/api/core')
         const eventApi = await import('@tauri-apps/api/event')
-        return { invoke, ...eventApi }
+        const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow')
+        return { invoke, ...eventApi, getCurrentWebviewWindow }
     } catch (e) {
         console.warn('Failed to load Tauri APIs:', e)
         return null
@@ -460,7 +461,11 @@ class NativeMultiMonitorService {
     }
 
     /**
-     * Listen for events from the live window
+     * Listen for events sent to this window, and those sent to every window.
+     *
+     * The target matters. Without one, Tauri delivers every event to every
+     * listener, whichever window it was addressed to: the projector would draw
+     * what was meant for the stage display.
      */
     async onLiveWindowEvent<T = unknown>(
         event: string,
@@ -473,7 +478,7 @@ class NativeMultiMonitorService {
         try {
             const unlisten = await this.tauriApis!.listen<T>(event, (e) => {
                 callback(e.payload)
-            })
+            }, { target: this.tauriApis!.getCurrentWebviewWindow().label })
 
             // Track listener for cleanup
             if (!this.listeners.has(event)) {
