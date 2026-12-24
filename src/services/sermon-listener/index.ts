@@ -95,7 +95,7 @@ export {
     exportAsVtt,
     exportAsJson,
     exportTranscript,
-    downloadTranscript,
+    saveTranscriptFile,
 } from './transcriptExport'
 export type { ExportFormat, TranscriptMeta } from './transcriptExport'
 
