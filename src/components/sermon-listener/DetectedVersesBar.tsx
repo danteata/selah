@@ -3,6 +3,7 @@ import { Book, BookOpen, Filter, Send, Trash2, ChevronDown, ChevronUp, Mic } fro
 import { useSermonListenerContext } from './SermonListenerContext'
 import { useAppStore } from '../../store/appStore'
 import { formatVerseForDisplay } from '../../services/sermon-listener/verseDetection'
+import { whyHeard } from '../../services/sermon-listener/whyHeard'
 import type { BibleVerse } from '../../types'
 
 export function DetectedVersesBar() {
@@ -30,6 +31,9 @@ export function DetectedVersesBar() {
     const displayedVerses = showOnlyBestMatches
         ? uniqueDetectedVerses.filter(v => v.isBestMatch)
         : uniqueDetectedVerses
+
+    // Not among the heard verses when a command like "next verse" led to it.
+    const currentHeard = uniqueDetectedVerses.find(v => v.reference === currentVerse?.reference)
 
     const handleLookupInBible = (verse: typeof detectedVerses[0]) => {
         const ref = verse.verseEnd && verse.verseEnd !== verse.verseStart
@@ -76,7 +80,7 @@ export function DetectedVersesBar() {
                             }`}
                         >
                             <Filter className="w-2.5 h-2.5" />
-                            {showOnlyBestMatches ? 'Confirmed' : 'All'}
+                            {showOnlyBestMatches ? 'Best matches' : 'All'}
                         </button>
                     )}
                 {isExpanded ? (
@@ -93,10 +97,17 @@ export function DetectedVersesBar() {
                     {/* Current verse card */}
                     {currentVerse && currentScripture && (
                         <div className="p-2 rounded-lg border bg-[var(--accent-teal)]/5 border-[var(--accent-teal)]/30">
-                            <div className="flex items-center justify-between mb-1">
-                                <h4 className="font-semibold text-xs text-[var(--accent-teal)]">
-                                    {formatVerseForDisplay(currentVerse)}
-                                </h4>
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                                <div className="min-w-0">
+                                    <h4 className="font-semibold text-xs text-[var(--accent-teal)]">
+                                        {formatVerseForDisplay(currentVerse)}
+                                    </h4>
+                                    {currentHeard && (
+                                        <p className="text-[10px] text-[var(--text-muted)] truncate" title={whyHeard(currentHeard)}>
+                                            {whyHeard(currentHeard)}
+                                        </p>
+                                    )}
+                                </div>
                                 <div className="flex items-center gap-1">
                                     <button
                                         onClick={() => handleLookupInBible(currentVerse)}
@@ -142,10 +153,11 @@ export function DetectedVersesBar() {
                                                 : 'bg-[var(--bg-tertiary)]/50 hover:bg-[var(--accent-teal)]/10 text-[var(--text-muted)] border border-[var(--border-subtle)]'
                                     }`}
                                     onClick={() => sermonListener.setCurrentDetectedVerse(verse)}
+                                    title={whyHeard(verse)}
                                 >
                                     <Book className="w-2.5 h-2.5" />
                                     <span>{formatVerseForDisplay(verse)}</span>
-                                    {!verse.isBestMatch && (
+                                    {verse.named !== 'verse' && (
                                         <span className="text-[8px] opacity-60 ml-0.5">?</span>
                                     )}
                                     <button
