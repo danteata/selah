@@ -125,6 +125,10 @@ While the congregation's screen is cleared, the words stay, dimmed and marked **
 - The live app's speech provider is `native`, checked read-only on 2026-12-24. Tests cover the
   decisions from text; real speech through the on-device listener still needs a trial.
 
+- The heard verses bar says why each verse is there ("Named by the speaker", "Matches the words
+  quoted") and marks with "?" any the speaker didn't name (`whyHeard.ts`). Phones in a live
+  session don't show this yet: it would need a Convex schema change.
+
 ## Risks
 
 - **A dark logo disappears on black.** The setting previews the logo exactly as the projector
