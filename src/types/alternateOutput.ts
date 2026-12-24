@@ -24,11 +24,13 @@ export type AlternateContentSource = 'follow' | 'independent'
  * How this output renders whatever it is given.
  *   - `follow`: the slide's own layout, so it looks like the projector.
  *   - `lower-third`: force the lower-third bar, whatever the slide says.
+ *   - `stage`: the stage display. The words on air, what comes next and the
+ *     time, for the people on the platform. It always follows the main output.
  *
  * This is what makes "same content, full slide on the projector, lower third on
  * the stream" possible: the content is shared, the rendering is per output.
  */
-export type AlternateLayout = 'follow' | 'lower-third'
+export type AlternateLayout = 'follow' | 'lower-third' | 'stage'
 
 /** Frame size and rate, used when there's no monitor to inherit them from. */
 export interface OutputFormat {
@@ -57,6 +59,16 @@ export interface AlternateOutputConfig {
     styleTemplateId: string | null
     /** NDI source name, so several machines on one network stay distinguishable. */
     sourceName: string
+}
+
+/** Whether this output shows slides sent to it, rather than what is on air. */
+export function hasOwnContent(config: Pick<AlternateOutputConfig, 'contentSource' | 'layout'>): boolean {
+    return config.contentSource === 'independent' && config.layout !== 'stage'
+}
+
+/** Whether this output needs Pro: all of them do, except a stage display on a monitor. */
+export function alternateNeedsPro(config: Pick<AlternateOutputConfig, 'destination' | 'layout'>): boolean {
+    return !(config.layout === 'stage' && config.destination.kind === 'monitor')
 }
 
 export const OUTPUT_FORMATS: readonly OutputFormat[] = [

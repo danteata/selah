@@ -8,7 +8,7 @@ import { DEFAULT_TEMPLATE_SLOTS, useDefaultTemplates } from '../../hooks/useDefa
 import { useNativeMultiMonitor } from '../../hooks/useNativeMultiMonitor'
 import { useNdiOutput } from '../../hooks/useNdiOutput'
 import { useAlternateOutput } from '../../hooks/useAlternateOutput'
-import { OUTPUT_FORMATS, formatLabel } from '../../types/alternateOutput'
+import { alternateNeedsPro, hasOwnContent, OUTPUT_FORMATS, formatLabel, type AlternateLayout, type AlternateOutputConfig } from '../../types/alternateOutput'
 import { isLowerThirdTemplate } from '../../lib/graphics/templateStyle'
 import { proGateMessage } from '../../providers/entitlementState'
 import type { TemplateItem, SlideType } from '../../hooks/useTemplates'
@@ -325,14 +325,37 @@ function DisplaySettings({
     )
 
     const handleAlternateStart = useCallback(() => {
-        if (!isPro) {
-            showProGate('The alternate output')
+        const { destination, layout } = alternate.config
+        if (!isPro && alternateNeedsPro(alternate.config)) {
+            showProGate(layout === 'stage' ? 'The stage display over NDI' : 'The alternate output')
+            return
+        }
+        if (destination.kind === 'ndi' && !ndiAvailable) {
+            toast.info('Choose a display first', { description: 'NDI is not installed on this computer, so pick a connected display under "Output to".' })
             return
         }
         void alternate.enable().then((error: string | null) => {
             if (error) toast.error('Alternate output could not start', { description: error, duration: 12000 })
         })
+    }, [alternate, isPro, ndiAvailable, showProGate])
+
+    // A free stage display that is already running can't be turned into an
+    // output that needs Pro.
+    const handleAlternateChange = useCallback((patch: Partial<AlternateOutputConfig>) => {
+        const { config } = alternate
+        if (config.enabled && !isPro && alternateNeedsPro({ ...config, ...patch })) {
+            showProGate(patch.destination ? 'The stage display over NDI' : 'This layout')
+            return
+        }
+        if (!patch.destination) {
+            alternate.update(patch)
+            return
+        }
+        void alternate.setDestination(patch.destination).then((error) => {
+            if (error) toast.error('Alternate output could not start', { description: error, duration: 12000 })
+        })
     }, [alternate, isPro, showProGate])
+    const isStage = alternate.config.layout === 'stage'
 
     const handleIdentify = useCallback(async (monitorId: string) => {
         if (flashingId) return
@@ -541,7 +564,7 @@ function DisplaySettings({
 
             {/* Alternate Output Display — sits with the main output, since it is the
                 same kind of setting. */}
-            {ndiAvailable && (
+            {isDesktop && (
                 <div>
                     <div className="flex items-center justify-between mb-3">
                         <div>
@@ -550,8 +573,9 @@ function DisplaySettings({
                                 Alternate Output Display
                             </label>
                             <p className="text-xs text-gray-500 dark:text-gray-400">
-                                A second output alongside the main one — on its own monitor, or on the
-                                network as an NDI source
+                                A second output alongside the main one, on its own monitor or on the
+                                network as an NDI source. Choose the Stage display layout for the
+                                people on the platform; it is free on a monitor.
                             </p>
                         </div>
                         {alternate.config.enabled ? (
@@ -569,7 +593,7 @@ function DisplaySettings({
                             >
                                 <Layers className="w-3.5 h-3.5" />
                                 Enable
-                                {!isPro && (
+                                {!isPro && alternateNeedsPro(alternate.config) && (
                                     <span className="ml-1 rounded bg-amber-500 px-1 py-0.5 text-[9px] font-semibold uppercase leading-none text-white">
                                         Pro
                                     </span>
@@ -589,13 +613,15 @@ function DisplaySettings({
                                     : `monitor:${alternate.config.destination.monitorId}`}
                                 onChange={(e) => {
                                     const value = e.target.value
-                                    alternate.update(value === 'ndi'
+                                    handleAlternateChange(value === 'ndi'
                                         ? { destination: { kind: 'ndi' } }
                                         : { destination: { kind: 'monitor', monitorId: value.slice('monitor:'.length) } })
                                 }}
                                 className="w-56 px-2 py-1.5 text-sm rounded-lg border border-[var(--border-default)] bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
                             >
-                                <option value="ndi">NDI stream</option>
+                                <option value="ndi" disabled={!ndiAvailable}>
+                                    {ndiAvailable ? 'NDI stream' : 'NDI stream (not installed)'}
+                                </option>
                                 {monitors.map((monitor, index) => (
                                     <option key={monitor.id} value={`monitor:${monitor.id}`}>
                                         {monitor.name || `Monitor ${index + 1}`}
@@ -604,6 +630,11 @@ function DisplaySettings({
                                 ))}
                             </select>
                         </div>
+                        {alternate.config.destination.kind === 'monitor' && alternate.config.destination.monitorId === selectedMonitorId && (
+                            <p className="text-xs text-amber-600 dark:text-amber-400">
+                                The main output uses this display too, so one will cover the other. Choose a different one.
+                            </p>
+                        )}
 
                         {alternate.config.destination.kind === 'ndi' && (
                             <>
@@ -625,7 +656,7 @@ function DisplaySettings({
                                     </select>
                                 </div>
 
-                                <div className="flex items-center justify-between gap-3">
+                                {!isStage && <div className="flex items-center justify-between gap-3">
                                     <div>
                                         <label className="text-sm text-gray-600 dark:text-gray-400">Alpha channel</label>
                                         <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -640,11 +671,11 @@ function DisplaySettings({
                                         <option value="enabled">Enabled</option>
                                         <option value="disabled">Disabled</option>
                                     </select>
-                                </div>
+                                </div>}
                             </>
                         )}
 
-                        <div className="flex items-center justify-between gap-3">
+                        {!isStage && <div className="flex items-center justify-between gap-3">
                             <div>
                                 <label className="text-sm text-gray-600 dark:text-gray-400">Content</label>
                                 <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -661,24 +692,27 @@ function DisplaySettings({
                                 <option value="follow">Follow main output</option>
                                 <option value="independent">Its own content</option>
                             </select>
-                        </div>
+                        </div>}
 
                         <div className="flex items-center justify-between gap-3">
                             <div>
                                 <label className="text-sm text-gray-600 dark:text-gray-400">Layout</label>
                                 <p className="text-xs text-gray-500 dark:text-gray-400">
-                                    {alternate.config.layout === 'lower-third'
+                                    {isStage
+                                        ? 'Shows the words on air, what comes next and the time. The congregation never sees it.'
+                                        : alternate.config.layout === 'lower-third'
                                         ? 'Draws every slide as a lower third, whatever the slide itself says'
                                         : "Uses each slide's own layout, like the projector"}
                                 </p>
                             </div>
                             <select
                                 value={alternate.config.layout}
-                                onChange={(e) => alternate.update({ layout: e.target.value as 'follow' | 'lower-third' })}
+                                onChange={(e) => handleAlternateChange({ layout: e.target.value as AlternateLayout })}
                                 className="w-56 px-2 py-1.5 text-sm rounded-lg border border-[var(--border-default)] bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
                             >
                                 <option value="follow">Follow the slide</option>
                                 <option value="lower-third">Lower third</option>
+                                <option value="stage">Stage display</option>
                             </select>
                         </div>
 
@@ -706,23 +740,23 @@ function DisplaySettings({
                             </div>
                         )}
 
-                        <div className="flex items-center justify-between gap-3">
+                        {alternate.config.destination.kind === 'ndi' && <div className="flex items-center justify-between gap-3">
                             <label className="text-sm text-gray-600 dark:text-gray-400">NDI source name</label>
                             <input
                                 value={alternate.config.sourceName}
                                 onChange={(e) => alternate.update({ sourceName: e.target.value })}
                                 className="w-56 px-2 py-1.5 text-sm rounded-lg border border-[var(--border-default)] bg-[var(--bg-tertiary)] text-[var(--text-primary)] font-mono"
                             />
-                        </div>
+                        </div>}
 
                         <div className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg text-xs text-gray-500 dark:text-gray-400 space-y-1">
                             <div className="flex items-center justify-between">
                                 <span>Showing</span>
                                 <span className={alternate.slide ? 'text-gray-700 dark:text-gray-300' : ''}>
-                                    {alternate.slide ? (alternate.slide.title || 'Untitled slide') : 'Nothing'}
+                                    {isStage ? 'Stage display' : alternate.cleared ? 'Cleared with the main output' : alternate.slide ? (alternate.slide.title || 'Untitled slide') : 'Nothing'}
                                 </span>
                             </div>
-                            {alternate.config.enabled && (
+                            {alternate.config.enabled && alternate.config.destination.kind === 'ndi' && (
                                 <div className="flex items-center justify-between">
                                     <span>Frames sent</span>
                                     <span className={alternate.framesSent > 0 ? 'text-green-600 dark:text-green-400 font-medium' : 'text-amber-600 dark:text-amber-400'}>
@@ -742,7 +776,7 @@ function DisplaySettings({
                             {alternate.error && (
                                 <div className="text-red-600 dark:text-red-400">{alternate.error}</div>
                             )}
-                            {alternate.config.contentSource === 'independent' && (
+                            {hasOwnContent(alternate.config) && (
                                 <p className="pt-1">
                                     Send a slide to this output with the layers button in the queue, or
                                     from the Bible and dictionary panels. Songs and hymns are groups of

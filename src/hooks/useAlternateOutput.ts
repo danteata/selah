@@ -3,13 +3,15 @@ import { useAppStore } from '../store/appStore'
 import { canRenderOnCanvas } from '../lib/graphics/renderSlide'
 import { CanvasFeed } from '../services/ndi-output/canvasFeed'
 import { useSlideBackgroundUrl } from './useSlideBackgroundUrl'
+import { useLiveOutputSettings } from './useLiveSync'
+import { useOutputLogoUrl } from './useOutputLogoUrl'
 import { withTemplateStyle } from '../lib/graphics/templateStyle'
 import { useTemplates } from './useTemplates'
 import { EMPTY_PUSH_STATS, ndiPushChannelService, type PushStats } from '../services/ndi-output/pushChannel'
 import { nativeMultiMonitorService } from '../services/native-multi-monitor'
-import type { AlternateOutputConfig } from '../types/alternateOutput'
+import { hasOwnContent, type AlternateDestination, type AlternateOutputConfig } from '../types/alternateOutput'
 import type { Slide } from '../types'
-import { loadSlideFont } from '../lib/fonts'
+import { DEFAULT_SLIDE_FONT, loadSlideFont } from '../lib/fonts'
 
 /**
  * The alternate output: a second output that either follows the live content or
@@ -61,11 +63,42 @@ function useIsFeedDriver(): boolean {
     return useSyncExternalStore(subscribeDriver, () => mounted[0] === id, () => false)
 }
 
+/**
+ * Counts the times the alternate window has become ready for content, so what
+ * it should show can be sent again. A window that is still loading loses
+ * whatever it is sent; it says when it is listening, and the timer covers a
+ * window that was already up when this mounted.
+ */
+function useAlternateWindowReady(open: boolean): number {
+    const [ready, setReady] = useState(0)
+    useEffect(() => {
+        if (!open) return
+        let cancelled = false
+        let unlisten: (() => void) | undefined
+        const bump = () => { if (!cancelled) setReady((count) => count + 1) }
+        void nativeMultiMonitorService.onLiveWindowEvent('alternate-ready', bump).then((stop) => {
+            if (cancelled) stop()
+            else unlisten = stop
+        })
+        const timer = setTimeout(bump, 400)
+        return () => {
+            cancelled = true
+            clearTimeout(timer)
+            unlisten?.()
+        }
+    }, [open])
+    return ready
+}
+
 interface UseAlternateOutputReturn {
     config: AlternateOutputConfig
     update: (patch: Partial<AlternateOutputConfig>) => void
+    /** Move the output, taking a running one along. Resolves to an error, or null. */
+    setDestination: (destination: AlternateDestination) => Promise<string | null>
     /** The slide this output is showing right now, after resolving its source. */
     slide: Slide | null
+    /** The main output is cleared and this one follows it, so `slide` is off the screen. */
+    cleared: boolean
     /** Set the slide for an 'independent' output. */
     setSlide: (slide: Slide | null) => void
     /** Frames NDI has accepted — 0 while announced but silent. */
@@ -104,12 +137,16 @@ export function useAlternateOutput(): UseAlternateOutputReturn {
 
     const sendingRef = useRef(false)
 
+    const isStage = config.layout === 'stage'
+    const stageScene = useAppStore((state) => state.stageScene)
+    const ownContent = hasOwnContent(config)
+
     // 'follow' tracks whatever is live; 'independent' shows only what was sent
     // here, which is what lets the projector and this output disagree.
     const contentSlide = useMemo(() => {
-        if (config.contentSource === 'independent') return independentSlide
+        if (ownContent) return independentSlide
         return activeSlides.find((candidate) => candidate.id === liveSlideId) ?? null
-    }, [config.contentSource, independentSlide, activeSlides, liveSlideId])
+    }, [ownContent, independentSlide, activeSlides, liveSlideId])
 
     /** The output's own template, if it has one. */
     const styleTemplate = useMemo(
@@ -126,7 +163,18 @@ export function useAlternateOutput(): UseAlternateOutputReturn {
         [contentSlide, styleTemplate],
     )
 
-    const textOnly = config.destination.kind === 'ndi' && !canRenderOnCanvas(slide)
+    // Clear covers whatever follows the main output. An output with its own
+    // content isn't showing the main output, so it keeps it, and the stage
+    // display keeps its place and says so itself.
+    const liveSettings = useLiveOutputSettings()
+    const cleared = liveSettings.liveOutputBlanked && !ownContent && !isStage
+    const shownSlide = cleared ? null : slide
+    // With nothing to show, a full picture rests on the logo as the projector
+    // does. A lower third rests on nothing: the stream's video is behind it.
+    const restsOnLogo = config.contentSource === 'follow' && config.layout === 'follow'
+    const logoUrl = useOutputLogoUrl(restsOnLogo ? liveSettings.outputLogo : null)
+
+    const textOnly = !isStage && config.destination.kind === 'ndi' && !canRenderOnCanvas(slide)
     const backgroundUrl = useSlideBackgroundUrl(slide)
     const animations = useAppStore((state) => state.settings.animations)
     const transitionInterval = useAppStore((state) => state.settings.transitionInterval)
@@ -140,13 +188,14 @@ export function useAlternateOutput(): UseAlternateOutputReturn {
         // taking it as a full-frame source shows nothing but the words.
         opaqueBackground: !config.alpha,
         forceLowerThird: config.layout === 'lower-third',
+        logoUrl,
         verseRef: {
             color: slideStyles?.verseRefColor,
             bold: slideStyles?.verseRefBold,
             italic: slideStyles?.verseRefItalic,
             sizePercent: slideStyles?.verseRefSizePercent,
         },
-    }), [config.format.width, config.format.height, config.alpha, config.layout, defaultFont, slideStyles])
+    }), [config.format.width, config.format.height, config.alpha, config.layout, defaultFont, slideStyles, logoUrl])
 
     // The feed draws the picture: backdrop, crossfades, motion and countdowns
     // on its own clock (services/ndi-output/canvasFeed). Every instance keeps
@@ -179,34 +228,32 @@ export function useAlternateOutput(): UseAlternateOutputReturn {
     // blanking the frame instead sent black for such slides and looked broken
     // rather than partial.
     useEffect(() => {
-        feed.setScene({ slide, options: renderOptions, backgroundUrl, transitionSeconds })
+        feed.setScene({
+            slide: isStage ? null : shownSlide,
+            options: renderOptions,
+            backgroundUrl,
+            transitionSeconds,
+            stage: isStage ? stageScene : null,
+        })
         // A canvas doesn't wait for web fonts the way the DOM does: drawn before
         // the face has loaded, text is measured and painted in a fallback.
         let live = true
-        void loadSlideFont(slide?.slideStyle?.font || defaultFont).then(() => { if (live) feed.invalidate() })
+        void loadSlideFont(isStage ? DEFAULT_SLIDE_FONT : slide?.slideStyle?.font || defaultFont).then(() => { if (live) feed.invalidate() })
         return () => { live = false }
-    }, [feed, slide, renderOptions, backgroundUrl, transitionSeconds, defaultFont])
+    }, [feed, slide, shownSlide, renderOptions, backgroundUrl, transitionSeconds, defaultFont, isStage, stageScene])
 
     const paintInto = useCallback((canvas: HTMLCanvasElement) => {
         feed.paintInto(canvas)
     }, [feed])
 
-    const enable = useCallback(async (): Promise<string | null> => {
-        if (config.destination.kind === 'monitor') {
-            try {
-                await nativeMultiMonitorService.openAlternateWindow(config.destination.monitorId)
-                update({ enabled: true })
-                setError(null)
-                return null
-            } catch (e) {
-                const message = e instanceof Error ? e.message : String(e)
-                setError(message)
-                return message
-            }
-        }
+    /** Open the window or announce the NDI source. Resolves to an error, or null. */
+    const open = useCallback(async (destination: AlternateDestination): Promise<string | null> => {
         try {
-            await ndiPushChannelService.open(ALTERNATE_CHANNEL, config.sourceName, config.format.fps)
-            update({ enabled: true })
+            if (destination.kind === 'monitor') {
+                await nativeMultiMonitorService.openAlternateWindow(destination.monitorId)
+            } else {
+                await ndiPushChannelService.open(ALTERNATE_CHANNEL, config.sourceName, config.format.fps)
+            }
             setError(null)
             return null
         } catch (e) {
@@ -214,7 +261,13 @@ export function useAlternateOutput(): UseAlternateOutputReturn {
             setError(message)
             return message
         }
-    }, [config.destination, config.sourceName, config.format.fps, update])
+    }, [config.sourceName, config.format.fps])
+
+    const enable = useCallback(async (): Promise<string | null> => {
+        const failure = await open(config.destination)
+        if (!failure) update({ enabled: true })
+        return failure
+    }, [open, config.destination, update])
 
     const disable = useCallback(async () => {
         update({ enabled: false })
@@ -224,6 +277,18 @@ export function useAlternateOutput(): UseAlternateOutputReturn {
         await nativeMultiMonitorService.closeAlternateWindow().catch(() => {})
         setStats(EMPTY_PUSH_STATS)
     }, [update])
+
+    const setDestination = useCallback(async (destination: AlternateDestination): Promise<string | null> => {
+        if (!config.enabled) {
+            update({ destination })
+            return null
+        }
+        await disable()
+        update({ destination })
+        const failure = await open(destination)
+        if (!failure) update({ enabled: true })
+        return failure
+    }, [config.enabled, disable, open, update])
 
     // The feed's clock runs while this instance drives an enabled NDI output.
     useEffect(() => {
@@ -249,45 +314,58 @@ export function useAlternateOutput(): UseAlternateOutputReturn {
         return () => clearInterval(timer)
     }, [config.enabled, config.destination.kind])
 
+    const windowOpen = config.enabled && config.destination.kind === 'monitor'
+    const windowReady = useAlternateWindowReady(windowOpen)
+
+    // The projector's window is the only one sent settings (useLiveSync), so this
+    // one kept the fonts and logo it opened with. Declared before the content
+    // below so that the window has settings to draw the first slide with.
+    useEffect(() => {
+        if (!windowOpen) return
+        nativeMultiMonitorService.emitToAlternateWindow('settings-update', { settings: liveSettings })
+            .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+    }, [windowOpen, windowReady, liveSettings])
+
     // The window destination receives the same events the projector window does,
     // addressed to its own label — so the view it runs needs no special casing.
+    // Only the stage display is an event of its own.
     useEffect(() => {
-        if (!config.enabled || config.destination.kind !== 'monitor') return
+        if (!windowOpen) return
 
         const send = async () => {
             try {
-                if (slide) {
+                if (isStage) {
+                    if (stageScene) await nativeMultiMonitorService.emitToAlternateWindow('stage-update', { scene: stageScene })
+                } else if (shownSlide) {
                     // The layout override is applied to the slide handed over,
                     // rather than needing the window to know about outputs:
                     // LiveView already renders the lower-third layout.
                     // Already carries the output's template styling; the layout
                     // override is the last word.
                     const outgoing = config.layout === 'lower-third'
-                        ? { ...slide, layout: 'lower-third' }
-                        : slide
+                        ? { ...shownSlide, layout: 'lower-third' }
+                        : shownSlide
                     await nativeMultiMonitorService.emitToAlternateWindow('slide-update', {
-                        slideId: slide.id,
+                        slideId: shownSlide.id,
                         slideData: outgoing,
                     })
                 } else {
-                    await nativeMultiMonitorService.emitToAlternateWindow('clear-output', { mode: 'blank' })
+                    await nativeMultiMonitorService.emitToAlternateWindow('clear-output', { mode: restsOnLogo ? 'logo' : 'black' })
                 }
                 setError(null)
             } catch (e) {
                 setError(e instanceof Error ? e.message : String(e))
             }
         }
-
-        // A newly opened window isn't listening yet, so the first send is delayed
-        // enough for its view to mount and subscribe.
-        const timer = setTimeout(() => { void send() }, 400)
-        return () => clearTimeout(timer)
-    }, [config.enabled, config.destination.kind, config.layout, slide])
+        void send()
+    }, [windowOpen, windowReady, config.layout, isStage, stageScene, shownSlide, restsOnLogo])
 
     return {
         config,
         update,
+        setDestination,
         slide,
+        cleared,
         setSlide,
         framesSent,
         stats,

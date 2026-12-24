@@ -1,0 +1,11 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "identifier": "alternate-output",
+    "description": "The alternate output window only draws what it is sent, so it may listen for events and announce that it is ready, and nothing else.",
+    "windows": [
+        "alternate-output"
+    ],
+    "permissions": [
+        "core:event:default"
+    ]
+}

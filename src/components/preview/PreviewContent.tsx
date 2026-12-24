@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { Trash2, PanelBottom, LayoutGrid, BookOpen, BookA, ChevronRight, ChevronDown, CheckSquare, Square, MinusSquare, Rows3, Plus, GripVertical, AlertTriangle, Music, AlignJustify, Clock, FileText, ListX, Zap, Layers, type LucideIcon } from 'lucide-react'
 import { useAppStore } from '../../store/appStore'
 import { useSlideCreation, useLibrary, useScripture, useLiveSession, useVerseNavigationShortcuts } from '../../hooks'
+import { hasOwnContent } from '../../types/alternateOutput'
 import type { Slide, Scripture, BibleVerse } from '../../types'
 import { bibleBooks } from '../../types'
 import { SlideCard } from '../slides/SlideCard'
@@ -17,7 +18,7 @@ export function PreviewContent() {
 
     const alternateSlide = useAppStore((state) => state.alternateSlide)
     const setAlternateSlide = useAppStore((state) => state.setAlternateSlide)
-    const alternateOutput = useAppStore((state) => state.alternateOutput)
+    const alternateHasOwnContent = useAppStore((state) => hasOwnContent(state.alternateOutput))
     const activeSchedule = useAppStore((state) => state.activeSchedule)
     const activeSlides = useAppStore((state) => state.activeSlides)
     const removeActiveSlide = useAppStore((state) => state.removeActiveSlide)
@@ -467,7 +468,7 @@ export function PreviewContent() {
                         // Any slide can go to the alternate output, but only while
                         // it carries its own content — when it follows the live
                         // output there is nothing to choose.
-                        onSendToAlternate={alternateOutput.contentSource === 'independent'
+                        onSendToAlternate={alternateHasOwnContent
                             ? () => setAlternateSlide(alternateSlide?.id === slide.id ? null : slide)
                             : undefined}
                         isOnAlternate={alternateSlide?.id === slide.id}
@@ -574,7 +575,7 @@ export function PreviewContent() {
                         {/* The card view has this too — the compact list was left
                             without it, so switching density silently lost the
                             ability to send anything to the alternate output. */}
-                        {alternateOutput.contentSource === 'independent' && (
+                        {alternateHasOwnContent && (
                             <button
                                 onClick={(e) => {
                                     e.stopPropagation()
