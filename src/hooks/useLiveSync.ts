@@ -34,6 +34,7 @@ export function useLiveOutputSettings() {
         slideTransition: settings.slideTransition ?? 'fade',
         visualizerEnabled,
         liveOutputBlanked,
+        outputLogo: settings.outputLogo ?? null,
     }), [settings, visualizerEnabled, liveOutputBlanked])
 }
 

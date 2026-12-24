@@ -18,6 +18,7 @@ import {
     resumeCountdown,
     useCountdownSeconds,
 } from '../../utils/countdown'
+import { ClearedScreen } from './ClearedScreen'
 import { SlideView } from './SlideView'
 import type { MediaProgress } from './MediaContent'
 
@@ -130,6 +131,9 @@ export function LiveMonitor({ liveSlide, fit = false }: LiveMonitorProps) {
                         </button>
                     )}
                 </SlideView>
+            ) : outputSettings.outputLogo ? (
+                // What the projector shows with nothing on air.
+                <div className="relative w-full h-full"><ClearedScreen logo={outputSettings.outputLogo} /></div>
             ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#0a0a0a]">
                     <div className="w-16 h-16 rounded-full bg-[var(--accent-teal)]/5 flex items-center justify-center border border-[var(--accent-teal)]/10">

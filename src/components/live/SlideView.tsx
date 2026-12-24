@@ -1,7 +1,7 @@
 import { MotionCanvas } from '../motion/MotionCanvas'
 import { motionBackgroundFor } from '../motion/motionBackgrounds'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { Slide, SlideStyle } from '../../types'
+import type { OutputLogo, Slide, SlideStyle } from '../../types'
 import { slideTypes, backgroundTypes } from '../../types'
 import { useSlideBackgroundUrl } from '../../hooks/useSlideBackgroundUrl'
 import { audioFeatures } from '../../services/visualizer/audioFeatures'
@@ -21,6 +21,7 @@ import { KineticText } from './KineticText'
 import { VideoBackground } from './VideoBackground'
 import { MediaContent, type MediaProgress } from './MediaContent'
 import { AudioReactiveBackground } from './AudioReactiveBackground'
+import { ClearedScreen } from './ClearedScreen'
 import { LocalMediaPlaceholder } from '../slides/LocalMediaPlaceholder'
 
 /**
@@ -57,8 +58,9 @@ export interface SlideViewSettings {
     /** How text slides change: a fade, or shared words gliding to their new place. */
     slideTransition?: 'fade' | 'morph'
     visualizerEnabled?: boolean
-    /** "Clear": the background stays, the text and media go. */
+    /** "Clear": the logo, or black, covers the whole slide. */
     liveOutputBlanked?: boolean
+    outputLogo?: OutputLogo | null
 }
 
 interface SlideViewProps {
@@ -468,8 +470,8 @@ export function SlideView({
                     // A morph moves the words itself; the layer doesn't fade on top of it.
                     className={`absolute inset-0 studio-slide-transition ${morphMode ? 'no-transition' : transition} ${isBeatTransition && !morphMode ? 'beat-punch' : ''}`}
                 >
-                    {/* "Clear" hides the text and media but keeps the
-                        background, so the room can see the output is live. */}
+                    {/* "Clear" takes the text and media away at once; the
+                        cleared screen below then fades in over the rest. */}
                     {!settings.liveOutputBlanked && renderContent()}
                     {!settings.liveOutputBlanked && slide.title && settings.songAndHymnLabelsVisibility && (
                         <div
@@ -480,6 +482,10 @@ export function SlideView({
                         </div>
                     )}
                 </div>
+
+                {settings.liveOutputBlanked && (
+                    <ClearedScreen logo={settings.outputLogo} className={`studio-slide-transition ${transition}`} />
+                )}
 
                 {children}
             </div>

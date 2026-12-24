@@ -24,13 +24,14 @@ interface LiveHeaderProps {
 /**
  * The header of the panel that shows what's on air: what the outputs are
  * doing (cleared, NDI, alternate, session role), and the buttons that drive
- * them: NDI, the alternate output, clear to black, and present/stop.
+ * them: NDI, the alternate output, clear, and present/stop.
  */
 export function LiveHeader({ title, isOnAir, children }: LiveHeaderProps) {
     const [showScreenPicker, setShowScreenPicker] = useState(false)
 
     const liveSlideId = useAppStore((state) => state.liveSlideId)
     const liveOutputBlanked = useAppStore((state) => state.liveOutputBlanked)
+    const hasLogo = useAppStore((state) => !!state.settings.outputLogo)
     const setLiveOutputBlanked = useAppStore((state) => state.setLiveOutputBlanked)
     const liveOutputMonitorId = useAppStore((state) => state.settings.liveOutputMonitorId)
 
@@ -101,7 +102,7 @@ export function LiveHeader({ title, isOnAir, children }: LiveHeaderProps) {
         })
     }, [alternate, isPro, showProGate])
 
-    // Blank the live output to a plain black screen without touching
+    // Clear the live output to the logo, or plain black, without touching
     // liveSlideId, so the queue position/selected slide is preserved and
     // un-blanking simply resumes showing it. Reaches the actual output
     // window via useLiveSync (native IPC + localStorage/BroadcastChannel),
@@ -282,7 +283,7 @@ export function LiveHeader({ title, isOnAir, children }: LiveHeaderProps) {
                         ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]'
                         }`}
-                    title={liveOutputBlanked ? 'Resume output (B)' : 'Clear output to black (B)'}
+                    title={liveOutputBlanked ? 'Resume output (B)' : hasLogo ? 'Clear output to your logo (B)' : 'Clear output to black (B)'}
                 >
                     {liveOutputBlanked ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                 </button>
