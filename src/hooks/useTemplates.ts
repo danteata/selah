@@ -309,6 +309,28 @@ export async function prefetchTemplateBackground(convex: ConvexReactClient, stor
     return !!(await getCachedTemplateBlob(storageId))
 }
 
+/** How long to wait for the cloud: offline, a query waits for ever. */
+const FILE_URL_TIMEOUT_MS = 10_000
+
+/**
+ * An uploaded file's URL, first saving a copy on this device if there isn't
+ * one. Null when it can't be had. `saved` is false when it can be shown but
+ * not kept, so it will need the network again.
+ */
+export async function saveCloudFile(convex: ConvexReactClient, storageId: string): Promise<{ url: string; saved: boolean } | null> {
+    const kept = await getCachedTemplateBlob(storageId)
+    if (kept) return { url: getTemplateObjectUrl(storageId, kept), saved: true }
+    const signedUrl = getCachedSignedUrl(storageId) ?? await Promise.race([
+        fetchSignedUrlFromConvex(convex, storageId),
+        new Promise<null>((resolve) => { setTimeout(() => resolve(null), FILE_URL_TIMEOUT_MS) }),
+    ])
+    if (!signedUrl) return null
+    setCachedSignedUrl(storageId, signedUrl)
+    await backgroundCacheBlob(storageId, signedUrl)
+    const blob = await getCachedTemplateBlob(storageId)
+    return blob ? { url: getTemplateObjectUrl(storageId, blob), saved: true } : { url: signedUrl, saved: false }
+}
+
 export function useFileUrl(storageId: string | null) {
     const convex = useConvex()
     // Remembered with the id it resolves, and only returned for that id: a

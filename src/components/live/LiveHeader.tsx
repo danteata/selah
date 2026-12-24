@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Radio, Presentation, Crown, Shield, Eye, EyeOff, Layers } from 'lucide-react'
+import { Radio, Presentation, Crown, Shield, Eye, EyeOff, Layers, ClipboardCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../store/appStore'
 import { useLiveSession } from '../../hooks'
@@ -30,6 +30,7 @@ interface LiveHeaderProps {
 export function LiveHeader({ title, isOnAir, children }: LiveHeaderProps) {
     const [showScreenPicker, setShowScreenPicker] = useState(false)
 
+    const openModal = useAppStore((state) => state.openModal)
     const liveSlideId = useAppStore((state) => state.liveSlideId)
     const liveOutputBlanked = useAppStore((state) => state.liveOutputBlanked)
     const hasLogo = useAppStore((state) => !!state.settings.outputLogo)
@@ -192,7 +193,7 @@ export function LiveHeader({ title, isOnAir, children }: LiveHeaderProps) {
     }, [isDesktop, openLiveWindow, liveSlideId])
 
     return (
-        <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]/35">
+        <div className="@container flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]/35">
             <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div className="flex items-center gap-2 min-w-0">
                     <span className={`shrink-0 w-2 h-2 rounded-full ${isOnAir ? 'bg-red-500 animate-pulse shadow-[0_0_12px_rgba(239,68,68,0.55)]' : 'bg-[var(--text-muted)]/60'}`} />
@@ -266,6 +267,18 @@ export function LiveHeader({ title, isOnAir, children }: LiveHeaderProps) {
 
             <div className="flex items-center gap-2 flex-shrink-0">
                 {children}
+                {/* For before the service. It gives way in a narrow panel and once the
+                    output is open; the command bar always has it. */}
+                {!isPresenting && (
+                    <button
+                        onClick={() => openModal('serviceCheck')}
+                        className="hidden @sm:block p-1.5 rounded-lg transition-colors text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]"
+                        title="Service check: test the microphone, outputs and media"
+                        aria-label="Service check"
+                    >
+                        <ClipboardCheck className="w-4 h-4" />
+                    </button>
+                )}
                 {ndiAvailable && (
                     <button
                         onClick={handleNdiToggle}

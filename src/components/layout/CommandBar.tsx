@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { 
     Search, Command, Zap, Play, Book, BookA,
     Music, Image, Settings, HelpCircle, ArrowRight,
-    Layout, Clock, AlertCircle, FileUp
+    Layout, Clock, AlertCircle, FileUp, ClipboardCheck
 } from 'lucide-react'
 import { useAppStore } from '../../store/appStore'
 import { useDialog } from '../../hooks/useDialog'
@@ -112,6 +112,14 @@ export function CommandBar() {
             icon: AlertCircle,
             category: 'navigation',
             action: () => { setActiveNavSection('alerts'); handleClose() }
+        },
+        {
+            id: 'service-check',
+            title: 'Service Check',
+            description: 'Test the microphone, outputs and media before you start',
+            icon: ClipboardCheck,
+            category: 'action',
+            action: () => { openModal('serviceCheck'); handleClose() }
         },
         (() => {
             const unavailable = quickActionUnavailableReason({ desktopOnly: true })

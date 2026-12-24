@@ -10,6 +10,18 @@ import { getLocalMediaBlob } from './useIndexedDB'
  */
 const objectUrls = new Map<string, string>()
 
+/** The URL for a stored media item, or null when this browser doesn't have it. */
+export async function localMediaUrl(localMediaId: string): Promise<string | null> {
+    const kept = objectUrls.get(localMediaId)
+    if (kept) return kept
+    const blob = await getLocalMediaBlob(localMediaId)
+    if (!blob) return null
+    // Another caller may have made one meanwhile.
+    const url = objectUrls.get(localMediaId) ?? URL.createObjectURL(blob)
+    objectUrls.set(localMediaId, url)
+    return url
+}
+
 /** Release the URL kept for a deleted media item. */
 export function forgetLocalMediaBlobUrl(localMediaId: string): void {
     const url = objectUrls.get(localMediaId)
@@ -35,15 +47,8 @@ export function useLocalMediaBlobUrl(localMediaId: string | null | undefined): s
         if (!localMediaId || objectUrls.has(localMediaId)) return
 
         let cancelled = false
-        getLocalMediaBlob(localMediaId)
-            .then((blob) => {
-                if (!blob) {
-                    if (!cancelled) setResolved({ id: localMediaId, url: null })
-                    return
-                }
-                // Another tile may have made one meanwhile.
-                const url = objectUrls.get(localMediaId) ?? URL.createObjectURL(blob)
-                objectUrls.set(localMediaId, url)
+        localMediaUrl(localMediaId)
+            .then((url) => {
                 if (!cancelled) setResolved({ id: localMediaId, url })
             })
             .catch((err) => {

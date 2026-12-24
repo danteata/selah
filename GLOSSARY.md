@@ -126,6 +126,10 @@ _Avoid_: queued (for this)
 The panel showing the queued slide, or next up when nothing is queued.
 _Avoid_: next up (for the panel)
 
+**Service check**:
+One look, before a service, at whether the microphone, the outputs and the service order's pictures and videos will work.
+_Avoid_: sound check (which is the musicians'), preflight
+
 **Live**:
 The panel showing what is on air.
 _Avoid_: program, output (for the panel)
