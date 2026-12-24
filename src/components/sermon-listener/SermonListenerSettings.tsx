@@ -11,6 +11,7 @@ import {
     listRecordings,
     type RetentionPolicy,
 } from '../../services/sermon-listener/sessionRecordings'
+import { DEFAULT_AUTO_SHOW_LEVEL, type AutoShowLevel } from '../../services/sermon-listener/scriptureFollower'
 import { audioFeedbackService } from '../../services/sermon-listener/audioFeedback'
 import { DEFAULT_NATIVE_MODEL_ID } from '../../services/sermon-listener/nativeModelManager'
 import { NativeModelPicker } from './NativeModelPicker'
@@ -38,6 +39,19 @@ const VOICE_COMMAND_EXAMPLES: { say: string; does: string }[] = [
     { say: 'start listening', does: 'resume the listener' },
 ]
 
+const AUTO_SHOW_LEVELS: { level: AutoShowLevel; label: string; does: string }[] = [
+    {
+        level: 'clear',
+        label: 'Only clear references',
+        does: 'A verse goes up when the speaker gives the book, chapter and verse, like “John 3:16”. Other matches are listed for you to choose.',
+    },
+    {
+        level: 'likely',
+        label: 'Likely matches too',
+        does: 'Also puts up a chapter named without its verse, and passages Selah recognises from the words quoted. Some will be wrong.',
+    },
+]
+
 interface SermonListenerSettingsProps {
     onClose?: () => void
 }
@@ -61,6 +75,7 @@ export function SermonListenerSettings(_props: SermonListenerSettingsProps = {})
     }
 
     const sermon = settings.sermonListener
+    const autoShowLevel = sermon?.autoDisplayLevel ?? DEFAULT_AUTO_SHOW_LEVEL
 
     const update = (patch: Record<string, unknown>) => {
         setAppSettings({
@@ -216,15 +231,15 @@ export function SermonListenerSettings(_props: SermonListenerSettingsProps = {})
 
                 <div className="flex items-center justify-between">
                     <div>
-                        <div className="font-medium text-gray-900 dark:text-white">Auto-display on live view</div>
+                        <div className="font-medium text-gray-900 dark:text-white">Auto-show heard verses</div>
                         <div className="text-xs text-gray-500 dark:text-gray-400">
-                            Show detected verses on the live output automatically
+                            Put verses on air as they're heard, without waiting for you
                         </div>
                     </div>
                     <button
                         role="switch"
                         aria-checked={!!((sermon?.autoDisplay ?? false))}
-                        aria-label="Auto-display on live view"
+                        aria-label="Auto-show heard verses"
                         onClick={() => update({ autoDisplay: !(sermon?.autoDisplay ?? false) })}
                         className={`relative w-12 h-6 rounded-full transition-colors ${(sermon?.autoDisplay ?? false) ? 'bg-[var(--accent-teal)]' : 'bg-gray-300 dark:bg-gray-600'}`}
                     >
@@ -234,6 +249,28 @@ export function SermonListenerSettings(_props: SermonListenerSettingsProps = {})
                         />
                     </button>
                 </div>
+
+                {sermon?.autoDisplay && (
+                    <div>
+                        <div className="flex gap-1 p-1 rounded-lg bg-[var(--bg-tertiary)]" role="radiogroup" aria-label="Which verses go on air">
+                            {AUTO_SHOW_LEVELS.map(({ level, label }) => (
+                                <button
+                                    key={level}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={level === autoShowLevel}
+                                    onClick={() => update({ autoDisplayLevel: level })}
+                                    className={`flex-1 min-h-8 px-2 py-1 rounded-md text-xs font-medium transition-colors ${level === autoShowLevel ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-sm' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                            {AUTO_SHOW_LEVELS.find(({ level }) => level === autoShowLevel)?.does}
+                        </p>
+                    </div>
+                )}
 
                 <div className="flex items-center justify-between">
                     <div>

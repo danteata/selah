@@ -40,7 +40,9 @@ import { isCongregationSinging } from '../services/sermon-listener/worshipMode'
 import { noteListenerPutOnAir } from '../services/sermon-listener/onAirSource'
 import { buildBibleInitialPrompt } from '../services/sermon-listener/bibleInitialPrompt'
 import {
+    DEFAULT_AUTO_SHOW_LEVEL,
     createScriptureFollower,
+    type AutoShowLevel,
     type FollowerDecision,
     type ScriptureFollower,
 } from '../services/sermon-listener/scriptureFollower'
@@ -63,6 +65,8 @@ export interface SermonListenerOptions {
     autoLookup?: boolean
     /** Whether to automatically display verses on live view */
     autoDisplay?: boolean
+    /** Which heard verses auto-show puts up. Defaults to the church's setting. */
+    autoDisplayLevel?: AutoShowLevel
     /** Minimum confidence threshold for verse detection */
     minConfidence?: 'high' | 'medium' | 'low'
     /** Transcription provider override */
@@ -154,6 +158,7 @@ export function useSermonListener(options: SermonListenerOptions = {}): UseSermo
         language: languageOverride,
         autoLookup: autoLookupOverride,
         autoDisplay: autoDisplayOverride,
+        autoDisplayLevel: autoDisplayLevelOverride,
         minConfidence: minConfidenceOverride,
         provider: providerOverride,
         enableVoiceCommands = true,
@@ -191,6 +196,7 @@ export function useSermonListener(options: SermonListenerOptions = {}): UseSermo
     // User-specific settings from local store
     const autoLookup = autoLookupOverride ?? sermonSettings?.autoLookup ?? true
     const autoDisplay = autoDisplayOverride ?? sermonSettings?.autoDisplay ?? false
+    const autoDisplayLevel = autoDisplayLevelOverride ?? sermonSettings?.autoDisplayLevel ?? DEFAULT_AUTO_SHOW_LEVEL
     const minConfidence = minConfidenceOverride ?? 'medium'
     const enableSemanticDetection = options.enableSemanticDetection ?? true
 
@@ -472,8 +478,8 @@ export function useSermonListener(options: SermonListenerOptions = {}): UseSermo
     // The scripture follower decides which verse the preacher is on; this hook
     // carries its decisions out (see `decide` below). One per listening
     // session: reset() replaces it, so nothing it remembered carries over.
-    const followerSettingsRef = useRef({ minConfidence, autoLookup, autoDisplay, enableVoiceCommands, language })
-    followerSettingsRef.current = { minConfidence, autoLookup, autoDisplay, enableVoiceCommands, language }
+    const followerSettingsRef = useRef({ minConfidence, autoLookup, autoDisplay, autoDisplayLevel, enableVoiceCommands, language })
+    followerSettingsRef.current = { minConfidence, autoLookup, autoDisplay, autoDisplayLevel, enableVoiceCommands, language }
     const decideRef = useRef<(decision: FollowerDecision) => void>(() => {})
     const resolveVersionRef = useRef<(requested: string) => string | null>(() => null)
     const createFollower = useCallback((): ScriptureFollower => createScriptureFollower({

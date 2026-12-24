@@ -219,7 +219,7 @@ React hook that combines speech recognition with verse detection.
 - Real-time transcription
 - Automatic verse detection
 - Scripture lookup integration
-- Auto-display to live view (optional)
+- Auto-show on the live output (optional): only clear references, or likely matches too
 - Semantic verse detection (paraphrases)
 
 **Usage:**
@@ -335,8 +335,10 @@ interface SermonListenerSettings {
   whisperCppEndpoint?: string
   /** Chunk size for realtime uploads */
   whisperChunkDurationMs?: number
-  /** Auto-display detected verses */
+  /** Auto-show: put heard verses on air without waiting for the operator */
   autoDisplay?: boolean
+  /** Which heard verses auto-show puts up (default 'clear') */
+  autoDisplayLevel?: 'clear' | 'likely'
   /** Auto-lookup detected verses */
   autoLookup?: boolean
   /** Language for speech recognition */

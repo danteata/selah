@@ -20,6 +20,14 @@ export interface DetectedVerse {
     endIndex: number
     /** Confidence level of detection */
     confidence: 'high' | 'medium' | 'low'
+    /**
+     * How much of the reference the speaker said: book, chapter and verse
+     * (`verse`), or only book and chapter (`chapter`), where the verse is a
+     * placeholder or a match on the wording. Absent when Selah worked the
+     * passage out from the words quoted. Not the same as `confidence`: an
+     * ordinary "John 3:16" can be medium, and a close wording match high.
+     */
+    named?: 'verse' | 'chapter'
     /** Whether this was the best match from its query (primary vs probable) */
     isBestMatch?: boolean
     /** Detection type - how this verse was detected */
@@ -733,6 +741,7 @@ function detectSpokenVerses(text: string): DetectedVerse[] {
                         startIndex: startIndex === -1 ? 0 : startIndex,
                         endIndex: endIndex === -1 ? raw.length : endIndex,
                         confidence: 'medium',
+                        named: 'chapter',
                     })
                 }
             }
@@ -790,6 +799,7 @@ function detectSpokenVerses(text: string): DetectedVerse[] {
             startIndex: startIndex === -1 ? 0 : startIndex,
             endIndex: endIndex === -1 ? raw.length : endIndex,
             confidence,
+            named: 'verse',
         })
 
         tokenIndex = Math.max(tokenIndex, pointer - 1)
@@ -862,6 +872,7 @@ export function detectVerses(text: string): DetectedVerse[] {
             startIndex: match.index,
             endIndex: match.index + fullMatch.length,
             confidence: hasAmbiguousSeparator ? 'medium' : 'high',
+            named: 'verse',
         })
     }
 

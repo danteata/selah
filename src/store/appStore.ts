@@ -1588,11 +1588,21 @@ export const useAppStore = create<AppStore>()(
         {
             name: 'app-storage',
             storage: createJSONStorage(() => localStorage),
-            version: 1,
+            version: 2,
             migrate: (persisted, version) => {
                 const state = (persisted ?? {}) as Record<string, unknown>
                 // v0 persisted the shipped Bible version list.
                 if (version < 1) delete state.bibleVersions
+                // Before v2 auto-show put up likely matches as well. A church
+                // that has used it keeps that; the new default, clear
+                // references only, is for everyone else. A saved `false` counts
+                // as used: nothing writes it but switching auto-show off, which
+                // some operators do at the end of every sermon.
+                const settings = state.settings as Partial<AppSettings> | undefined
+                const sermon = settings?.sermonListener
+                if (version < 2 && sermon?.autoDisplay !== undefined && !sermon.autoDisplayLevel) {
+                    state.settings = { ...settings, sermonListener: { ...sermon, autoDisplayLevel: 'likely' } }
+                }
                 return state as Partial<AppState>
             },
             // Persisted values over the current defaults, nested objects

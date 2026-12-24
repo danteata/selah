@@ -303,7 +303,7 @@ Semantic detection requires verse embeddings to be seeded first. Use the **Admin
 1. Open **Settings** (gear icon in the dashboard header)
 2. Navigate to the **Sermon Listener** section
 3. Select your transcription provider
-4. Optionally set your preferred Bible version, enable auto-lookup, and enable auto-display
+4. Optionally set your preferred Bible version, enable auto-lookup, and enable auto-show
 
 ## Admin Tools
 
