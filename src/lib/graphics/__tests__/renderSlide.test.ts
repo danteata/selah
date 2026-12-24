@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { canRenderOnCanvas, renderSlideToCanvas, renderTextSlide } from '../renderSlide'
+import type { BackdropImages } from '../renderBackdrop'
 import type { Canvas2DLike } from '../renderRuns'
 import type { Slide } from '../../../types'
 import { resolveVerseRefPx, VERSE_REF_BOUNDS } from '../../../utils/verseRefStyle'
@@ -83,6 +84,22 @@ describe('renderSlideToCanvas', () => {
     it('sends an empty frame only when there is genuinely nothing to show', () => {
         const { ctx, calls } = recorder()
         renderSlideToCanvas(ctx, null, HD)
+        expect(calls).toEqual(['clearRect(0,0,1920,1080)'])
+    })
+
+    it('rests a full-frame feed on black, with the logo centred in half the frame', () => {
+        const { ctx, calls } = recorder()
+        const drawImage = vi.fn()
+        const logo = { naturalWidth: 400, naturalHeight: 100 }
+        const images = { get: (url: string) => (url === 'blob:logo' ? logo : null) } as unknown as BackdropImages
+        renderSlideToCanvas({ ...ctx, drawImage }, null, { ...HD, opaqueBackground: true, logoUrl: 'blob:logo', images })
+        expect(calls.some((c) => c.startsWith('fillRect(0,0,1920,1080)'))).toBe(true)
+        expect(drawImage).toHaveBeenCalledWith(logo, 480, 420, 960, 240)
+    })
+
+    it('never puts the logo on a keyed feed', () => {
+        const { ctx, calls } = recorder()
+        renderSlideToCanvas(ctx, null, { ...HD, logoUrl: 'blob:logo' })
         expect(calls).toEqual(['clearRect(0,0,1920,1080)'])
     })
 

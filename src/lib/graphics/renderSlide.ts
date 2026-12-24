@@ -38,6 +38,8 @@ export interface SlideRenderOptions extends LowerThirdRenderOptions {
      * feed. Resolve it with `backdropFor`.
      */
     backdrop?: Backdrop
+    /** With `opaqueBackground`, the church logo to rest on when there is no slide. */
+    logoUrl?: string | null
     /** Seconds on the feed's clock, for motion backgrounds. */
     timeSec?: number
     /** Decoded background images, shared across frames. */
@@ -222,12 +224,27 @@ export function renderTextSlide(ctx: Canvas2DLike, slide: Slide, options: SlideR
     ctx.restore()
 }
 
+/** The logo on black, at the size ClearedScreen draws it on the projector. */
+function paintClearedScreen(ctx: Canvas2DLike, options: SlideRenderOptions) {
+    const { width, height } = options
+    ctx.fillStyle = '#000000'
+    ctx.fillRect(0, 0, width, height)
+    const logo = options.logoUrl ? options.images?.get(options.logoUrl) : null
+    if (!logo || !ctx.drawImage || !logo.naturalWidth || !logo.naturalHeight) return
+    const scale = Math.min(width / 2 / logo.naturalWidth, height / 2 / logo.naturalHeight)
+    const w = logo.naturalWidth * scale
+    const h = logo.naturalHeight * scale
+    ctx.drawImage(logo, (width - w) / 2, (height - h) / 2, w, h)
+}
+
 /** Draw whatever the alternate output has been given. */
 export function renderSlideToCanvas(ctx: Canvas2DLike, slide: Slide | null, options: SlideRenderOptions) {
     if (!slide) {
         // Nothing on the output: a transparent frame, so a switcher sees the
-        // graphic leave rather than the feed freeze on the last one.
+        // graphic leave rather than the feed freeze on the last one. A
+        // full-frame feed shows what the projector does: the logo, or black.
         ctx.clearRect(0, 0, options.width, options.height)
+        if (options.opaqueBackground) paintClearedScreen(ctx, options)
         return
     }
 

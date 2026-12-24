@@ -37,6 +37,7 @@ import { useAnalytics } from '../../hooks'
 import { AnalyticsEventType } from '../../services/analytics/types'
 import { Modal } from '../modals/Modal'
 import { SLIDE_FONTS, cssFontStack } from '../../lib/fonts'
+import { OutputLogoSetting } from './OutputLogoSetting'
 import { ClassicWorkspaceSetting } from '../desk/ClassicWorkspaceSetting'
 import { findTemplate } from '../../constants/motionTemplates'
 
@@ -449,6 +450,8 @@ function DisplaySettings({
                     </div>
                 )}
             </div>
+
+            <OutputLogoSetting />
 
             {/* NDI Output — the MAIN output's network destination, so it belongs with
                 the main output display rather than down with the general preferences. */}

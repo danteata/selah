@@ -138,8 +138,8 @@ export interface AppState {
      *  May name a slide that has since been removed; read it through the
      *  service order's slides, which drops a stale id. */
     stagedSlideId: string | null
-    // True while the operator has deliberately cleared the live output to a
-    // blank screen (e.g. during prayer) — independent of `liveSlideId`, which
+    // True while the operator has deliberately cleared the live output to the
+    // logo or black (e.g. during prayer) — independent of `liveSlideId`, which
     // keeps pointing at whatever slide is queued up so un-clearing restores it.
     liveOutputBlanked: boolean
     // A second output, independent of the main one. It can follow the live

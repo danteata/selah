@@ -493,6 +493,16 @@ export interface SessionDefaultTemplates {
     text?: string | null
 }
 
+/** The church logo the output rests on, as a reference to a copy on this computer. */
+export interface OutputLogo {
+    /** The chosen file's name. */
+    name: string
+    /** Desktop: the copy's path in the app's media folder. */
+    localFilePath?: string
+    /** Browser: the image's id in IndexedDB. */
+    localMediaId?: string
+}
+
 export interface AppSettings {
     appVersion: string
     defaultBibleVersion: string
@@ -515,6 +525,8 @@ export interface AppSettings {
     songAndHymnLabelsVisibility: boolean
     liveWindowFullscreen?: boolean
     liveOutputMonitorId?: string | null
+    /** Shown while the output is cleared or empty; black without one. */
+    outputLogo?: OutputLogo | null
     motionlessSlides?: boolean
     transitionInterval?: number
     /** How text slides change on the output: a fade, or a word morph. */

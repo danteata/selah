@@ -4,9 +4,10 @@ import { Maximize2, Minimize2, X } from 'lucide-react'
 import { useQuery } from 'convex/react'
 import { useAuth } from '@clerk/clerk-react'
 import { api } from '../../convex/_generated/api'
-import type { Slide } from '../types'
+import type { OutputLogo, Slide } from '../types'
 import { nativeMultiMonitorService } from '../services/native-multi-monitor'
 import { startNativeAudioFeatures } from '../services/visualizer/nativeAudioFeatures'
+import { ClearedScreen } from '../components/live/ClearedScreen'
 import { SlideView } from '../components/live/SlideView'
 import { useAnalytics } from '../hooks'
 
@@ -30,6 +31,7 @@ interface LiveState {
         slideTransition?: 'fade' | 'morph'
         visualizerEnabled?: boolean
         liveOutputBlanked?: boolean
+        outputLogo?: OutputLogo | null
     }
     overlay?: string
     alert?: unknown
@@ -334,18 +336,17 @@ export default function LiveView() {
         return () => window.removeEventListener('keydown', handleKeyDown)
     }, [toggleFullscreen])
 
-    // Nothing selected yet (distinct from a deliberate "Clear" — see the
-    // liveOutputBlanked guard around the Content section below, which keeps
-    // the current slide's background so the audience sees the projector is
-    // live, just without text). The audience should see a plain black
-    // screen here, not operator-facing debug text. Only the monitor-identify
-    // badge (used while setting up multi-monitor output) is worth keeping.
+    // Nothing on air. The audience sees what a deliberate "Clear" shows (the
+    // logo, or black; SlideView draws that one over the slide), not
+    // operator-facing debug text. Only the monitor-identify badge (used while
+    // setting up multi-monitor output) is worth keeping.
     if (!slide) {
         return (
             <div
                 className="h-screen bg-black relative"
                 style={monitorColor ? { boxShadow: `inset 0 0 0 3px ${monitorColor}` } : undefined}
             >
+                {outputRole === 'main' && <ClearedScreen logo={settings.outputLogo} />}
                 {monitorColor && monitorName && (
                     <div
                         className="absolute top-3 left-3 px-3 py-1.5 rounded-md text-xs font-semibold text-white z-40"
