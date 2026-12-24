@@ -143,6 +143,12 @@ function resolveBackground(background: string, localFilePath?: string): string {
     return background
 }
 
+/** What `useLocalBackground` resolves to, for code outside a component. */
+export async function localBackgroundUrl(background: string, localFilePath?: string): Promise<string> {
+    if (isDesktop()) await ensureConvertFileSrc()
+    return resolveBackground(background || localFilePath || '', localFilePath)
+}
+
 export function useLocalBackground(background: string | undefined, localFilePath?: string): string {
     const [resolved, setResolved] = useState<string>(() => {
         const initial = resolveBackground(background || '', localFilePath)

@@ -39,6 +39,7 @@ export interface ModalState {
     lowerThirdEditor: boolean
     externalVideo: boolean
     pptxImport: boolean
+    serviceCheck: boolean
 }
 
 /** One step of the live arrangement, for the operator's position chips. */
@@ -261,6 +262,7 @@ const initialModalState: ModalState = {
     lowerThirdEditor: false,
     externalVideo: false,
     pptxImport: false,
+    serviceCheck: false,
 }
 
 const initialState: AppState = {
