@@ -15,6 +15,7 @@ import type {
     SettingsTab,
 } from '../types'
 import { DEFAULT_ALTERNATE_OUTPUT, type AlternateOutputConfig } from '../types/alternateOutput'
+import type { SpeakerTimer } from '../lib/stage/speakerTimer'
 import type { StageScene } from '../lib/stage/stageScene'
 import { bibleVersionObjects } from '../types'
 import { DEFAULT_BACKGROUNDS, RETIRED_DEFAULT_PHOTOS } from '../constants/backgrounds'
@@ -152,6 +153,10 @@ export interface AppState {
     /** What the stage display shows; null while there isn't one. Worked out by
      *  OutputFeeds, never persisted. */
     stageScene: StageScene | null
+    /** Private to the stage display, like the timer below: neither is saved,
+     *  shared in a session, nor sent to the projector. Empty when there is none. */
+    stageMessage: string
+    speakerTimer: SpeakerTimer | null
     // Predictive song-lyric auto-advance (Phase 2 wiring).
     songTracking: SongTrackingState
     // Audio-reactive motion-graphics layer on the live output (Phase 4).
@@ -273,6 +278,8 @@ const initialState: AppState = {
     alternateOutput: DEFAULT_ALTERNATE_OUTPUT,
     alternateSlide: null,
     stageScene: null,
+    stageMessage: '',
+    speakerTimer: null,
     songTracking: DEFAULT_SONG_TRACKING,
     visualizerEnabled: false,
     emitter: null,
@@ -414,6 +421,8 @@ interface AppStore extends AppState {
      *  while its content source is 'independent'. */
     setAlternateSlide: (slide: Slide | null) => void
     setStageScene: (scene: StageScene | null) => void
+    setStageMessage: (message: string) => void
+    setSpeakerTimer: (timer: SpeakerTimer | null) => void
     updateAlternateOutput: (patch: Partial<AlternateOutputConfig>) => void
     setSongTrackingEnabled: (enabled: boolean) => void
     setSongTrackingLocked: (locked: boolean) => void
@@ -865,6 +874,14 @@ export const useAppStore = create<AppStore>()(
                 set({ stageScene: scene })
             },
 
+            setStageMessage: (message) => {
+                set({ stageMessage: message })
+            },
+
+            setSpeakerTimer: (timer) => {
+                set({ speakerTimer: timer })
+            },
+
             updateAlternateOutput: (patch) => {
                 set((state) => ({ alternateOutput: { ...state.alternateOutput, ...patch } }))
             },
@@ -1267,6 +1284,8 @@ export const useAppStore = create<AppStore>()(
                     selectedSlideIds: initialState.selectedSlideIds,
                     editingSlide: initialState.editingSlide,
                     liveOutputBlanked: initialState.liveOutputBlanked,
+                    stageMessage: initialState.stageMessage,
+                    speakerTimer: initialState.speakerTimer,
                     pastStates: [],
                     futureStates: [],
                 })

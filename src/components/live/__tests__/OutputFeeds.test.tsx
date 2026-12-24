@@ -40,6 +40,17 @@ describe('the stage display scene', () => {
         expect(scene()).toMatchObject({ current: { lines: ['three'] }, next: null, nextIsQueued: false })
     })
 
+    it('carries the message and the timer', () => {
+        render(<OutputFeeds />)
+        act(() => {
+            useAppStore.getState().setStageMessage('Wrap up')
+            useAppStore.getState().setSpeakerTimer({ durationMs: 60_000, endsAt: 5, remainingMs: 60_000 })
+        })
+        expect(scene()).toMatchObject({ message: 'Wrap up', timer: { endsAt: 5 } })
+        act(() => useAppStore.getState().clearUserSession())
+        expect(scene()).toMatchObject({ message: '', timer: null })
+    })
+
     it('is not resent when only the look of a slide changes', () => {
         render(<OutputFeeds />)
         const before = scene()
