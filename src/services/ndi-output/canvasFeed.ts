@@ -15,6 +15,8 @@ import type { Slide } from '../../types'
 import { renderSlideToCanvas, type SlideRenderOptions } from '../../lib/graphics/renderSlide'
 import { backdropAnimates, backdropFor, BackdropImages, BackdropVideos, type Backdrop, type MotionStates } from '../../lib/graphics/renderBackdrop'
 import { isCountdownPaused } from '../../utils/countdown'
+import { renderStage } from '../../lib/stage/renderStage'
+import { stageTick, type StageScene } from '../../lib/stage/stageScene'
 
 export interface FeedScene {
     slide: Slide | null
@@ -24,6 +26,8 @@ export interface FeedScene {
     backgroundUrl: string | null
     /** Crossfade length between slides; 0 cuts. */
     transitionSeconds: number
+    /** Draw the stage display instead of a slide. */
+    stage?: StageScene | null
 }
 
 /** Progress 0..1 through a crossfade that started at `start`. */
@@ -49,6 +53,7 @@ export class CanvasFeed {
     private fadeFrom: HTMLCanvasElement | null = null
     private fadeStart = 0
     private dirty = true
+    private stageTick = ''
     private readonly clockStart = typeof performance !== 'undefined' ? performance.now() : 0
     private readonly images = new BackdropImages(() => { this.dirty = true })
     private readonly videos = new BackdropVideos()
@@ -66,7 +71,10 @@ export class CanvasFeed {
     setScene(scene: FeedScene): void {
         const previous = this.scene
         const changedSlide = (previous?.slide?.id ?? null) !== (scene.slide?.id ?? null)
-        if (changedSlide && previous && this.frame && scene.transitionSeconds > 0) {
+        if (scene.stage || previous?.stage) {
+            // Speakers need the next words now, not after a fade.
+            this.fadeFrom = null
+        } else if (changedSlide && previous && this.frame && scene.transitionSeconds > 0) {
             this.fadeFrom = copyCanvas(this.frame, this.fadeFrom)
             this.fadeStart = performance.now()
         } else if (changedSlide) {
@@ -125,7 +133,9 @@ export class CanvasFeed {
         const scene = this.scene
         if (!scene) return
         const fading = !!this.fadeFrom && fadeProgress(now, this.fadeStart, scene.transitionSeconds) < 1
-        if (!this.dirty && !fading && !sceneAnimates(scene.slide, this.backdrop)) return
+        const stageTime = scene.stage ? stageTick(scene.stage, Date.now()) : ''
+        if (!this.dirty && !fading && stageTime === this.stageTick && !sceneAnimates(scene.slide, this.backdrop)) return
+        this.stageTick = stageTime
         const { width, height } = scene.options
         this.frame = sized(this.frame, width, height)
         this.draw(this.frame, now)
@@ -139,6 +149,10 @@ export class CanvasFeed {
         const scene = this.scene
         const ctx = target.getContext('2d', { willReadFrequently: true })
         if (!scene || !ctx) return
+        if (scene.stage) {
+            renderStage(ctx, scene.stage, { width: target.width, height: target.height, nowMs: Date.now() })
+            return
+        }
         const options: SlideRenderOptions = {
             ...scene.options,
             width: target.width,

@@ -7,6 +7,7 @@ import { useLiveSession } from '../../hooks'
 import { useNativeMultiMonitor } from '../../hooks/useNativeMultiMonitor'
 import { useNdiOutput, NDI_LIVE_WINDOW_MISSING } from '../../hooks/useNdiOutput'
 import { useAlternateOutput } from '../../hooks/useAlternateOutput'
+import { alternateNeedsPro } from '../../types/alternateOutput'
 import { useEntitlements } from '../../providers/LicenseProvider'
 import { proGateMessage } from '../../providers/entitlementState'
 import type { PushStats } from '../../services/ndi-output/pushChannel'
@@ -46,6 +47,8 @@ export function LiveHeader({ title, isOnAir, children }: LiveHeaderProps) {
     } = useNdiOutput()
     const ndiSending = (ndiState?.framesSent ?? 0) > 0
     const alternate = useAlternateOutput()
+    const isStage = alternate.config.layout === 'stage'
+    const toMonitor = alternate.config.destination.kind === 'monitor'
     const { isPro, isUnverified, startProCheckout, refresh: refreshEntitlements } = useEntitlements()
 
     const roleLabel = useMemo(() => {
@@ -87,20 +90,20 @@ export function LiveHeader({ title, isOnAir, children }: LiveHeaderProps) {
             void alternate.disable()
             return
         }
-        if (!isPro) {
-            showProGate('The alternate output')
+        if (!isPro && alternateNeedsPro(alternate.config)) {
+            showProGate(isStage ? 'The stage display over NDI' : 'The alternate output')
             return
         }
         void alternate.enable().then((error: string | null) => {
             if (!error) {
-                toast.success('Alternate output on', {
-                    description: `Take "${alternate.config.sourceName}" in your switcher.`,
-                })
+                toast.success(isStage ? 'Stage display on' : 'Alternate output on', alternate.config.destination.kind === 'ndi'
+                    ? { description: `Take "${alternate.config.sourceName}" in your switcher.` }
+                    : undefined)
                 return
             }
-            toast.error('Alternate output could not start', { description: error, duration: 12000 })
+            toast.error(isStage ? 'Stage display could not start' : 'Alternate output could not start', { description: error, duration: 12000 })
         })
-    }, [alternate, isPro, showProGate])
+    }, [alternate, isPro, isStage, showProGate])
 
     // Clear the live output to the logo, or plain black, without touching
     // liveSlideId, so the queue position/selected slide is preserved and
@@ -237,20 +240,26 @@ export function LiveHeader({ title, isOnAir, children }: LiveHeaderProps) {
                 )}
                 {alternate.config.enabled && (
                     <span
-                        title={`${alternate.textOnly
-                            ? "Alternate output: text only — this slide's background isn't drawn on this feed"
-                            : alternate.slide
-                                ? 'Alternate output'
-                                : 'Alternate output is on with nothing on it'}${alternate.config.destination.kind === 'ndi'
+                        title={`${alternate.error
+                            ? `Alternate output: ${alternate.error}`
+                            : isStage
+                            ? 'Stage display'
+                            : alternate.cleared
+                            ? 'Alternate output: cleared with the main output'
+                            : alternate.textOnly
+                                ? "Alternate output: text only — this slide's background isn't drawn on this feed"
+                                : alternate.slide
+                                    ? 'Alternate output'
+                                    : 'Alternate output is on with nothing on it'}${alternate.config.destination.kind === 'ndi'
                             ? ` (${alternateHealth(alternate.stats)})`
                             : ''}`}
                         className={`flex items-center gap-1 px-2 py-0.5 text-[10px] rounded-full border ${
-                            alternate.framesSent > 0
+                            !alternate.error && (toMonitor || alternate.framesSent > 0)
                                 ? 'bg-[var(--accent-indigo)]/10 text-[var(--accent-indigo)] border-[var(--accent-indigo)]/20'
                                 : 'bg-amber-500/10 text-amber-500 border-amber-500/20'
                         }`}
                     >
-                        {alternate.slide ? (alternate.textOnly ? 'ALT — TEXT ONLY' : 'ALT LIVE') : 'ALT EMPTY'}
+                        {isStage ? 'STAGE' : alternate.cleared ? 'ALT CLEARED' : alternate.slide ? (alternate.textOnly ? 'ALT — TEXT ONLY' : 'ALT LIVE') : 'ALT EMPTY'}
                     </span>
                 )}
             </div>
@@ -266,13 +275,15 @@ export function LiveHeader({ title, isOnAir, children }: LiveHeaderProps) {
                         <Radio className="w-4 h-4" />
                     </button>
                 )}
-                {ndiAvailable && (
+                {/* Without NDI there is still a monitor to send it to. */}
+                {(ndiAvailable || (isDesktop && toMonitor)) && (
                     <button
                         onClick={handleAlternateToggle}
                         className={`p-1.5 rounded-lg transition-colors ${alternate.config.enabled ? 'text-[var(--accent-indigo)] bg-[var(--accent-indigo)]/10' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]'}`}
-                        title={isPro
-                            ? 'Alternate output — a second output on a monitor or over NDI'
-                            : 'Alternate output (Pro)'}
+                        title={`${isStage
+                            ? 'Stage display — what is on air, what comes next and the time'
+                            : 'Alternate output — a second output on a monitor or over NDI'}${
+                            !isPro && alternateNeedsPro(alternate.config) ? ' (Pro)' : ''}`}
                     >
                         <Layers className="w-4 h-4" />
                     </button>

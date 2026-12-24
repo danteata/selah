@@ -274,6 +274,16 @@ class NativeMultiMonitorService {
         }
     }
 
+    /** From the alternate window: it is listening, so send it what it should show. */
+    async announceAlternateReady(): Promise<void> {
+        if (!await this.isDesktop()) return
+        try {
+            await this.tauriApis!.emit('alternate-ready')
+        } catch (e) {
+            console.error('Failed to announce the alternate output window:', e)
+        }
+    }
+
     /**
      * Close the live output window
      */

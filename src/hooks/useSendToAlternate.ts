@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useAppStore } from '../store/appStore'
 import type { Slide } from '../types'
+import { hasOwnContent } from '../types/alternateOutput'
 
 /**
  * Putting a slide on the alternate output, from wherever the operator found it.
@@ -26,7 +27,7 @@ interface UseSendToAlternateReturn {
 }
 
 export function useSendToAlternate(): UseSendToAlternateReturn {
-    const contentSource = useAppStore((state) => state.alternateOutput.contentSource)
+    const canSend = useAppStore((state) => hasOwnContent(state.alternateOutput))
     const current = useAppStore((state) => state.alternateSlide)
     const setAlternateSlide = useAppStore((state) => state.setAlternateSlide)
 
@@ -40,7 +41,7 @@ export function useSendToAlternate(): UseSendToAlternateReturn {
     )
 
     return {
-        canSend: contentSource === 'independent',
+        canSend,
         currentId: current?.id ?? null,
         isOnAlternate,
         send,

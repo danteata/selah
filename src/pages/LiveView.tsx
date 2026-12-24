@@ -9,6 +9,8 @@ import { nativeMultiMonitorService } from '../services/native-multi-monitor'
 import { startNativeAudioFeatures } from '../services/visualizer/nativeAudioFeatures'
 import { ClearedScreen } from '../components/live/ClearedScreen'
 import { SlideView } from '../components/live/SlideView'
+import { StageView } from '../components/live/StageView'
+import type { StageScene } from '../lib/stage/stageScene'
 import { useAnalytics } from '../hooks'
 
 const STORAGE_KEY = 'selah-live-state'
@@ -57,6 +59,11 @@ export default function LiveView() {
     // same view and are told apart by which window each event is addressed to;
     // this only affects what the window shows before its first event arrives.
     const outputRole = searchParams.get('output') === 'alternate' ? 'alternate' : 'main'
+    // Whether the alternate output rests on the logo when it has no slide. It is
+    // told each time it is cleared, because a lower third must rest on black.
+    const [alternateRestsOnLogo, setAlternateRestsOnLogo] = useState(false)
+    // Set while the alternate output is the stage display.
+    const [stageScene, setStageScene] = useState<StageScene | null>(null)
     const monitorId = searchParams.get('monitorId') || null
     const monitorColor = searchParams.get('monitorColor') || null
     const monitorName = searchParams.get('monitorName') || null
@@ -109,6 +116,7 @@ export default function LiveView() {
                     slideId: string
                     slideData?: Slide
                 }>('slide-update', (payload) => {
+                    setStageScene(null)
                     setCurrentSlideId(payload.slideId)
                     if (payload.slideData) {
                         setLiveState(prev => {
@@ -129,9 +137,19 @@ export default function LiveView() {
                 // Listen for clear output events
                 const unlistenClear = await nativeMultiMonitorService.onLiveWindowEvent<{
                     mode: string
-                }>('clear-output', () => {
+                }>('clear-output', (payload) => {
+                    setStageScene(null)
                     setCurrentSlideId('')
+                    setAlternateRestsOnLogo(payload?.mode === 'logo')
                 })
+
+                // Never on the projector: the scene carries private messages
+                // and speaker notes.
+                const unlistenStage = outputRole === 'alternate'
+                    ? await nativeMultiMonitorService.onLiveWindowEvent<{
+                        scene: StageScene
+                    }>('stage-update', (payload) => setStageScene(payload.scene))
+                    : () => { }
 
                 // Listen for display-settings updates (font, verse ref
                 // position, etc.) — the desktop live window is a separate
@@ -150,6 +168,9 @@ export default function LiveView() {
                     }))
                 })
 
+                // Anything sent before now was lost.
+                if (outputRole === 'alternate') void nativeMultiMonitorService.announceAlternateReady()
+
                 // The audio-reactive visualizer's `audioFeatures` bus is
                 // per-window state — Rust broadcasts `audio-features` to
                 // every window, but only whichever window actually calls
@@ -163,6 +184,7 @@ export default function LiveView() {
                 return () => {
                     unlistenSlide()
                     unlistenClear()
+                    unlistenStage()
                     unlistenSettings()
                     unlistenAudioFeatures()
                 }
@@ -176,7 +198,7 @@ export default function LiveView() {
         return () => {
             cleanup?.()
         }
-    }, [])
+    }, [outputRole])
 
     // Shared session state takes precedence when sessionId is provided
     const isSessionMode = Boolean(sessionId && isSignedIn && sharedSession?.status === 'active')
@@ -276,6 +298,11 @@ export default function LiveView() {
         transitionInterval: 0.7,
     }
 
+    // Clearing the main output reaches the alternate one as a message to its
+    // window (useAlternateOutput), and only while it follows the main output.
+    // The shared settings' flag would clear one showing its own content too.
+    const slideSettings = outputRole === 'alternate' ? { ...settings, liveOutputBlanked: false } : settings
+
     // Toggle fullscreen
     const toggleFullscreen = useCallback(async () => {
         if (isDesktop) {
@@ -336,6 +363,8 @@ export default function LiveView() {
         return () => window.removeEventListener('keydown', handleKeyDown)
     }, [toggleFullscreen])
 
+    if (stageScene) return <StageView scene={stageScene} />
+
     // Nothing on air. The audience sees what a deliberate "Clear" shows (the
     // logo, or black; SlideView draws that one over the slide), not
     // operator-facing debug text. Only the monitor-identify badge (used while
@@ -346,7 +375,7 @@ export default function LiveView() {
                 className="h-screen bg-black relative"
                 style={monitorColor ? { boxShadow: `inset 0 0 0 3px ${monitorColor}` } : undefined}
             >
-                {outputRole === 'main' && <ClearedScreen logo={settings.outputLogo} />}
+                {(outputRole === 'main' || alternateRestsOnLogo) && <ClearedScreen logo={settings.outputLogo} />}
                 {monitorColor && monitorName && (
                     <div
                         className="absolute top-3 left-3 px-3 py-1.5 rounded-md text-xs font-semibold text-white z-40"
@@ -367,7 +396,7 @@ export default function LiveView() {
         >
             {/* The same renderer as the operator's monitor, so what they
                 approve is what the room sees. */}
-            <SlideView slide={slide} settings={settings} className="absolute inset-0 h-full w-full" />
+            <SlideView slide={slide} settings={slideSettings} className="absolute inset-0 h-full w-full" />
 
             {/* Controls (show on hover) - only in web mode */}
             {!isDesktop && (

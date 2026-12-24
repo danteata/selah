@@ -53,6 +53,30 @@ _Avoid_: live slide, projected, active
 The saved plan of what a service will show, item by item, in order.
 _Avoid_: playlist, service plan
 
+**Alternate output**:
+The second output Selah can send to besides the main screen, on a connected monitor or over the network, with its own content and look.
+_Avoid_: second screen, extra output
+
+**Stage display**:
+An output meant for the people on the platform rather than the congregation, showing what is on air, what comes next and the time, along with anything meant only for them.
+_Avoid_: confidence monitor, stage monitor, foldback
+
+**Stage message**:
+A short private note from the operator to the people on the platform, shown only on the stage display.
+_Avoid_: alert, announcement
+
+**Speaker notes**:
+What a PowerPoint's author wrote for whoever presents it, shown only on the stage display.
+_Avoid_: presenter notes, comments
+
+**Speaker timer**:
+The one clock counting down a speaker's time, shown on the stage display and never to the congregation.
+_Avoid_: countdown (which is a slide the congregation sees)
+
+**Cleared**:
+The state in which the congregation sees the church logo, or black if there is none, while the stage display keeps its place.
+_Avoid_: blanked, hidden
+
 ## The operator's desk
 
 **Panel**:

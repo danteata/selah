@@ -15,6 +15,7 @@ import type {
     SettingsTab,
 } from '../types'
 import { DEFAULT_ALTERNATE_OUTPUT, type AlternateOutputConfig } from '../types/alternateOutput'
+import type { StageScene } from '../lib/stage/stageScene'
 import { bibleVersionObjects } from '../types'
 import { DEFAULT_BACKGROUNDS, RETIRED_DEFAULT_PHOTOS } from '../constants/backgrounds'
 import type { NavSection, SplitPanelMode } from '../types/studio'
@@ -148,6 +149,9 @@ export interface AppState {
     alternateOutput: AlternateOutputConfig
     // The slide this output shows when its content source is 'independent'.
     alternateSlide: Slide | null
+    /** What the stage display shows; null while there isn't one. Worked out by
+     *  OutputFeeds, never persisted. */
+    stageScene: StageScene | null
     // Predictive song-lyric auto-advance (Phase 2 wiring).
     songTracking: SongTrackingState
     // Audio-reactive motion-graphics layer on the live output (Phase 4).
@@ -268,6 +272,7 @@ const initialState: AppState = {
     liveOutputBlanked: false,
     alternateOutput: DEFAULT_ALTERNATE_OUTPUT,
     alternateSlide: null,
+    stageScene: null,
     songTracking: DEFAULT_SONG_TRACKING,
     visualizerEnabled: false,
     emitter: null,
@@ -408,6 +413,7 @@ interface AppStore extends AppState {
     /** Put a slide on the alternate output, or clear it with null. Only used
      *  while its content source is 'independent'. */
     setAlternateSlide: (slide: Slide | null) => void
+    setStageScene: (scene: StageScene | null) => void
     updateAlternateOutput: (patch: Partial<AlternateOutputConfig>) => void
     setSongTrackingEnabled: (enabled: boolean) => void
     setSongTrackingLocked: (locked: boolean) => void
@@ -853,6 +859,10 @@ export const useAppStore = create<AppStore>()(
 
             setAlternateSlide: (slide) => {
                 set({ alternateSlide: slide })
+            },
+
+            setStageScene: (scene) => {
+                set({ stageScene: scene })
             },
 
             updateAlternateOutput: (patch) => {
