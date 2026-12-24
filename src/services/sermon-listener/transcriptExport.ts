@@ -6,6 +6,7 @@
  */
 
 import type { TranscriptSegment } from '../../types/sermon-listener'
+import { isDesktop } from '../../platform'
 
 export interface TranscriptMeta {
     title: string
@@ -19,11 +20,13 @@ export interface TranscriptMeta {
  * Format milliseconds as HH:MM:SS.mmm (for SRT/VTT)
  */
 function formatTimestamp(ms: number, alwaysIncludeHours = false, decimalMarker: ',' | '.' = ','): string {
-    const totalSeconds = Math.floor(ms / 1000)
+    // Engines can report fractional times; "00:00:01,234.5" isn't a valid cue.
+    const wholeMs = Math.round(ms)
+    const totalSeconds = Math.floor(wholeMs / 1000)
     const hours = Math.floor(totalSeconds / 3600)
     const minutes = Math.floor((totalSeconds % 3600) / 60)
     const seconds = totalSeconds % 60
-    const milliseconds = ms % 1000
+    const milliseconds = wholeMs % 1000
 
     const hh = String(hours).padStart(2, '0')
     const mm = String(minutes).padStart(2, '0')
@@ -199,36 +202,54 @@ export function exportTranscript(
     }
 }
 
+const MIME_TYPES: Record<ExportFormat, string> = {
+    txt: 'text/plain',
+    srt: 'application/x-subrip',
+    vtt: 'text/vtt',
+    json: 'application/json',
+}
+
+/** The suggested file name, keeping letters of any language. */
+export function transcriptFileName(format: ExportFormat, meta: TranscriptMeta): string {
+    const title = meta.title.replace(/[^\p{L}\p{M}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '') || 'Transcript'
+    return `${title}_${meta.date.split('T')[0]}.${format}`
+}
+
 /**
- * Download exported transcript as a file.
+ * Save the transcript as a file. The desktop app asks where to put it, because
+ * its webview doesn't act on a download link; a browser downloads it.
+ *
+ * Resolves to false when the operator closes the save dialog.
  */
-export function downloadTranscript(
+export async function saveTranscriptFile(
     format: ExportFormat,
     segments: TranscriptSegment[],
     meta: TranscriptMeta,
-    detectedVerses?: Array<{ reference: string; book?: string; chapter?: number; verseStart?: number; verseEnd?: number; confidence?: string; startMs?: number; endMs?: number }>
-): void {
+    detectedVerses?: Parameters<typeof exportTranscript>[3]
+): Promise<boolean> {
     const content = exportTranscript(format, segments, meta, detectedVerses)
-    const mimeTypes: Record<ExportFormat, string> = {
-        txt: 'text/plain',
-        srt: 'application/x-subrip',
-        vtt: 'text/vtt',
-        json: 'application/json',
-    }
-    const extensions: Record<ExportFormat, string> = {
-        txt: '.txt',
-        srt: '.srt',
-        vtt: '.vtt',
-        json: '.json',
+    const fileName = transcriptFileName(format, meta)
+
+    if (isDesktop()) {
+        const { save } = await import('@tauri-apps/plugin-dialog')
+        const path = await save({
+            defaultPath: fileName,
+            filters: [{ name: format.toUpperCase(), extensions: [format] }],
+        })
+        if (!path) return false
+        // The dialog adds the chosen path to the app's file permissions.
+        const { writeTextFile } = await import('@tauri-apps/plugin-fs')
+        await writeTextFile(path, content)
+        return true
     }
 
-    const blob = new Blob([content], { type: mimeTypes[format] })
-    const url = URL.createObjectURL(blob)
+    const url = URL.createObjectURL(new Blob([content], { type: MIME_TYPES[format] }))
     const a = document.createElement('a')
     a.href = url
-    a.download = `${meta.title.replace(/[^a-zA-Z0-9]/g, '_')}_${meta.date.split('T')[0]}${extensions[format]}`
+    a.download = fileName
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
     URL.revokeObjectURL(url)
+    return true
 }

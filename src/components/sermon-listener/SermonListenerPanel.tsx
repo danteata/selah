@@ -24,6 +24,8 @@ import { getUserAction, transcriptionErrorCodes } from '../../services/sermon-li
 import { generateSermonNotes } from '../../services/sermon-listener/sermonNotes'
 import { SongTrackingControl } from './SongTrackingControl'
 import { DevAccuracyPanel } from './DevAccuracyPanel'
+import { TranscriptExportMenu } from './TranscriptExportMenu'
+import { saveTranscriptFile, type ExportFormat } from '../../services/sermon-listener/transcriptExport'
 import { useAudioLevel } from '../../services/sermon-listener/audioLevel'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { isDesktop } from '../../platform'
@@ -295,6 +297,30 @@ function SermonListenerPanelInner({
             })
         }
 
+        setTimeout(() => setSaveMessage(null), 4000)
+    }
+
+    const handleExportTranscript = async (format: ExportFormat) => {
+        setShowExportPicker(false)
+        // Text can be exported without timings; the menu keeps subtitles off.
+        const segments = transcriptSegments.length > 0
+            ? transcriptSegments
+            : [{ id: 'transcript', text: transcript, startMs: 0, endMs: 0, source: 'whisper' as const }]
+        try {
+            const saved = await saveTranscriptFile(format, segments, {
+                title: transcriptTitle.trim() || 'Sermon Transcript',
+                date: new Date().toLocaleDateString('en-CA'),
+                provider,
+                language,
+                durationMs: transcriptSegments.at(-1)?.endMs,
+            }, detectedVerses)
+            // Closing the save dialog isn't worth a message.
+            if (!saved) return
+            setSaveMessage({ type: 'success', text: 'Transcript exported' })
+        } catch (err) {
+            console.error('Transcript export failed', err)
+            setSaveMessage({ type: 'error', text: 'Could not export the transcript' })
+        }
         setTimeout(() => setSaveMessage(null), 4000)
     }
 
@@ -679,17 +705,23 @@ function SermonListenerPanelInner({
                             {transcript && (
                                 <div className="relative" ref={exportPickerRef}>
                                     <button
-                                        onClick={() => setShowOverflowMenu(!showOverflowMenu)}
+                                        onClick={() => { setShowExportPicker(false); setShowOverflowMenu(!showOverflowMenu) }}
                                         className="flex items-center justify-center w-6 h-6 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition-colors"
                                         title="More actions"
                                         aria-label="More transcript actions"
                                     >
                                         <MoreHorizontal className="w-3.5 h-3.5" />
                                     </button>
+                                    {showExportPicker && (
+                                        <TranscriptExportMenu
+                                            hasTimings={transcriptSegments.length > 0}
+                                            onExport={(format) => void handleExportTranscript(format)}
+                                        />
+                                    )}
                                     {showOverflowMenu && (
                                         <div className="absolute right-0 top-7 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-600 py-1 min-w-[160px]">
                                             <button
-                                                onClick={() => { setShowOverflowMenu(false); setShowExportPicker(!showExportPicker) }}
+                                                onClick={() => { setShowOverflowMenu(false); setShowExportPicker(true) }}
                                                 className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-gray-100 dark:hover:bg-gray-700"
                                             >
                                                 <Download className="w-3 h-3" />
