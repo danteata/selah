@@ -13,7 +13,7 @@ const FEATURES = [
   { title: "Bible on Screen", tag: "Core", accent: "amber" as const, body: "Any reference in seconds, in the translation you choose, with the reference shown under the verse." },
   { title: "Media & Video", tag: "Core", accent: "rose" as const, body: "Images, videos and YouTube or Vimeo clips, played on the projector and controlled from your laptop." },
   { title: "Countdown Timers", tag: "Live", accent: "indigo" as const, body: "A countdown before the service, on one clock the operator can pause for everyone." },
-  { title: "Live Announcements", tag: "Live", accent: "teal" as const, body: "Notices and alerts over whatever is on screen, without taking the slide down." },
+  { title: "Live Announcements", tag: "Live", accent: "teal" as const, body: "Notices and alerts as slides of their own, ready to go on air when you need them." },
   { title: "Projection Output", tag: "Core", accent: "amber" as const, body: "A projector or second screen, and NDI for your stream on the Pro plan." },
 ];
 
