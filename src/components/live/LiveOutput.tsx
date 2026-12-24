@@ -9,6 +9,7 @@ import { LiveHeader } from './LiveHeader'
 import { LiveMonitor } from './LiveMonitor'
 import { OnAirControls } from './OnAirControls'
 import { LiveVerseNavigator } from './LiveVerseNavigator'
+import { StageControls } from './StageControls'
 import { SuggestedQueue } from './SuggestedQueue'
 import { OutputThumbnail } from './OutputThumbnail'
 
@@ -144,6 +145,7 @@ export function LiveOutput() {
 
                 {layoutMode === 'split' && splitContext}
 
+                <StageControls />
                 <SuggestedQueue />
             </div>
         </div>

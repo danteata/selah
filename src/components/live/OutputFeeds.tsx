@@ -25,13 +25,15 @@ function StageScenePublisher() {
     const { liveSlide, nextUp } = useLiveDeck()
     const { staged } = useStagedSlide()
     const cleared = useAppStore((state) => state.liveOutputBlanked)
+    const message = useAppStore((state) => state.stageMessage)
+    const timer = useAppStore((state) => state.speakerTimer)
 
     useEffect(() => {
-        const scene = stageSceneFrom({ live: liveSlide, queued: staged, nextUp, cleared })
+        const scene = stageSceneFrom({ live: liveSlide, queued: staged, nextUp, cleared, message, timer })
         const { stageScene, setStageScene } = useAppStore.getState()
         // Restyling a slide doesn't change its words; don't redraw for it.
         if (JSON.stringify(scene) !== JSON.stringify(stageScene)) setStageScene(scene)
-    }, [liveSlide, staged, nextUp, cleared])
+    }, [liveSlide, staged, nextUp, cleared, message, timer])
     useEffect(() => () => useAppStore.getState().setStageScene(null), [])
 
     return null
