@@ -78,16 +78,16 @@ _Avoid_: preset, workspace
 The panel listing the active schedule's slides in the order they will be shown.
 _Avoid_: preview (for this panel), queue, slide list
 
-**Staged slide**:
+**Queued slide**:
 The slide the operator has picked to go on air next, waiting for them to send it.
 _Avoid_: active slide, selected slide
 
 **Next up**:
 The slide after the one on air in the service order. Nobody picks it; it is simply what comes next.
-_Avoid_: staged (for this)
+_Avoid_: queued (for this)
 
 **Preview**:
-The panel showing the staged slide, or next up when nothing is staged.
+The panel showing the queued slide, or next up when nothing is queued.
 _Avoid_: next up (for the panel)
 
 **Live**:
