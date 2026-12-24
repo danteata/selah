@@ -44,7 +44,7 @@ describe('PreviewPanel', () => {
 
     it('shows the staged slide and sends it', () => {
         render(<PreviewPanel />)
-        expect(screen.getByText('Staged')).toBeTruthy()
+        expect(screen.getByText('Queued')).toBeTruthy()
         expect(screen.getByTestId('thumb').textContent).toBe('c')
         fireEvent.click(screen.getByRole('button', { name: /send/i }))
         expect(h.session.setLiveSlide).toHaveBeenCalledWith('c')
@@ -74,7 +74,7 @@ describe('PreviewPanel', () => {
     it("offers no Send to a session viewer who can't send to air", () => {
         Object.assign(h.session, { isConnected: true })
         render(<PreviewPanel />)
-        expect(screen.getByText('Staged')).toBeTruthy()
+        expect(screen.getByText('Queued')).toBeTruthy()
         expect(screen.queryByRole('button', { name: /send/i })).toBeNull()
     })
 })
