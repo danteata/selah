@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useQuery } from 'convex/react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Sun, Moon, ChevronDown, LogOut, User, Search, Calendar, Command, Users, Plus, Check, Loader2, Shield } from 'lucide-react'
+import { Sun, Moon, ChevronDown, LogOut, User, Search, Calendar, Command, Users, Plus, Check, Loader2, Shield, CircleHelp } from 'lucide-react'
 import { useAppStore } from '../../store/appStore'
 import { useUserRole } from '../../hooks/useUserRole'
 import { useConvexConnection } from '../../providers/ConvexConnectionProvider'
@@ -35,6 +35,7 @@ export function TopBar({ isDark, onToggleTheme, user, showAdminPanel, onToggleAd
     const [showScheduleMenu, setShowScheduleMenu] = useState(false)
     const setCommandBarOpen = useAppStore((s) => s.setCommandBarOpen)
     const openModal = useAppStore((s) => s.openModal)
+    const openGuide = useAppStore((s) => s.openGuide)
     const classicWorkspace = useAppStore((s) => s.classicWorkspace)
     const scheduleMenuRef = useRef<HTMLDivElement>(null)
 
@@ -241,6 +242,16 @@ export function TopBar({ isDark, onToggleTheme, user, showAdminPanel, onToggleAd
                         <Shield className="w-4 h-4" />
                     </motion.button>
                 )}
+
+                {/* On a phone the command bar has it. */}
+                <button
+                    onClick={() => openGuide()}
+                    className="inline-flex phone:hidden p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition-all"
+                    title="Guide"
+                    aria-label="Guide"
+                >
+                    <CircleHelp className="w-4 h-4" />
+                </button>
 
                 {/* Theme Toggle */}
                 <motion.button

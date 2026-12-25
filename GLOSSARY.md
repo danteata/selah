@@ -130,6 +130,10 @@ _Avoid_: next up (for the panel)
 One look, before a service, at whether the microphone, the outputs and the service order's pictures and videos will work.
 _Avoid_: sound check (which is the musicians'), preflight
 
+**Guide**:
+The built-in instructions, one topic for each thing an operator wants to do or put right.
+_Avoid_: help centre, manual, tour
+
 **Live**:
 The panel showing what is on air.
 _Avoid_: program, output (for the panel)

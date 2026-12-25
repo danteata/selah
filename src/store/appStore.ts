@@ -40,6 +40,7 @@ export interface ModalState {
     externalVideo: boolean
     pptxImport: boolean
     serviceCheck: boolean
+    guide: boolean
 }
 
 /** One step of the live arrangement, for the operator's position chips. */
@@ -182,6 +183,8 @@ export interface AppState {
     modals: ModalState
     /** The page the settings modal opens on; null for its default. */
     settingsInitialTab: SettingsTab | null
+    /** The guide topic to open at, or null for its first. */
+    guideTopicId: string | null
     quickActionsPage: QuickActionsPage
     editingSlide: Slide | null
     isDarkMode: boolean
@@ -263,6 +266,7 @@ const initialModalState: ModalState = {
     externalVideo: false,
     pptxImport: false,
     serviceCheck: false,
+    guide: false,
 }
 
 const initialState: AppState = {
@@ -302,6 +306,7 @@ const initialState: AppState = {
     // UI State
     modals: initialModalState,
     settingsInitialTab: null,
+    guideTopicId: null,
     quickActionsPage: '',
     editingSlide: null,
     // Seeded from the same source main.tsx paints with, so state and document
@@ -493,6 +498,7 @@ interface AppStore extends AppState {
     openModal: (modal: keyof ModalState) => void
     /** Open settings on a given page. */
     openSettings: (tab: SettingsTab) => void
+    openGuide: (topicId?: string) => void
     closeModal: (modal: keyof ModalState) => void
     closeAllModals: () => void
     setQuickActionsPage: (page: QuickActionsPage) => void
@@ -1420,6 +1426,10 @@ export const useAppStore = create<AppStore>()(
                     modals: { ...state.modals, settings: true },
                     settingsInitialTab: tab,
                 }))
+            },
+
+            openGuide: (topicId) => {
+                set((state) => ({ modals: { ...state.modals, guide: true }, guideTopicId: topicId ?? null }))
             },
 
             closeModal: (modal) => {
