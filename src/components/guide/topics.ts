@@ -30,7 +30,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         id: 'first-service',
         group: 'Before the service',
         title: 'Your first service',
-        keywords: 'start begin getting started new basics schedule how',
+        keywords: 'start begin getting started new basics schedule how rename delete old',
         steps: [
             'Open the schedule menu at the top left and choose **Create New Schedule**.',
             'Add what you need from the Bible, Songs & Hymns and Media panels. Each thing you add joins the service order.',
@@ -40,6 +40,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
             'Press `Enter` or **Send** to put it on air. Double-clicking a slide sends it straight away.',
             'Step through the service with `↓` and `↑`.',
         ],
+        notes: ['Rename or delete old schedules from the same menu at the top left. Deleting one removes it for your whole church.'],
         action: { label: 'Create a schedule', modal: 'scheduleModal' },
     },
     {

@@ -30,6 +30,10 @@ vi.mock('../../../../convex/_generated/api', () => ({
     api: { presence: { getPresenceByChurch: {} } },
 }))
 
+vi.mock('../../schedules/ScheduleSelector', () => ({
+    ScheduleSelector: () => null,
+}))
+
 vi.mock('../../live/LiveSessionControls', () => ({
     LiveSessionControls: () => null,
 }))

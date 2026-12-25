@@ -1,225 +1,251 @@
-import { useState, useEffect } from 'react'
-import { Calendar, Plus, ChevronDown, Trash2, Edit, Check, Loader2 } from 'lucide-react'
-import { useSchedules } from '../../hooks/useSchedules'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useConvex, useQuery } from 'convex/react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { Calendar, Check, ChevronDown, Loader2, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { api } from '../../../convex/_generated/api'
 import { useAnalytics } from '../../hooks/useAnalytics'
+import { useSchedules } from '../../hooks/useSchedules'
+import { useUserRole } from '../../hooks/useUserRole'
+import { useConvexConnection } from '../../providers/ConvexConnectionProvider'
 import { AnalyticsEventType } from '../../services/analytics/types'
-import { useConfirmDialog } from '../modals/ConfirmDialog'
+import { isLocalScheduleId } from '../../services/sync/scheduleOutbox'
+import { useAppStore } from '../../store/appStore'
 import type { Schedule } from '../../types'
+import { useConfirmDialog } from '../modals/ConfirmDialog'
 
+/** The top bar's schedule menu: open one, or create, rename and delete them. */
 export function ScheduleSelector() {
-    const [isOpen, setIsOpen] = useState(false)
-    const [showCreateForm, setShowCreateForm] = useState(false)
-    const [newScheduleName, setNewScheduleName] = useState('')
-    const [isEditing, setIsEditing] = useState<string | null>(null)
-    const [editName, setEditName] = useState('')
-
-    const {
-        schedules,
-        activeSchedule,
-        setActiveSchedule,
-        createSchedule,
-        deleteSchedule,
-        updateSchedule,
-        isLoading,
-    } = useSchedules()
+    const { currentUser, isAdmin } = useUserRole()
+    const { isOffline } = useConvexConnection()
+    const convex = useConvex()
+    const openModal = useAppStore((s) => s.openModal)
     const { trackEvent } = useAnalytics()
     const { confirm, ConfirmDialog } = useConfirmDialog()
+    const { schedules, activeSchedule, setActiveSchedule, updateSchedule, deleteSchedule, churchId, isLoading } = useSchedules()
 
-    // Close dropdown when clicking outside
-    useEffect(() => {
-        const handleClickOutside = (e: MouseEvent) => {
-            const target = e.target as HTMLElement
-            if (!target.closest('.schedule-selector')) {
-                setIsOpen(false)
-            }
-        }
+    const [isOpen, setIsOpen] = useState(false)
+    const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
+    const [deletingId, setDeletingId] = useState<string | null>(null)
+    const menuRef = useRef<HTMLDivElement>(null)
 
-        document.addEventListener('mousedown', handleClickOutside)
-        return () => document.removeEventListener('mousedown', handleClickOutside)
-    }, [])
+    const presence = useQuery(api.presence.getPresenceByChurch, churchId && !isOffline ? { churchId } : 'skip')
 
-    const handleCreateSchedule = () => {
-        if (newScheduleName.trim()) {
-            createSchedule(newScheduleName.trim())
-            trackEvent(AnalyticsEventType.SCHEDULE_CREATED, {
-                name: newScheduleName.trim(),
-            })
-            setNewScheduleName('')
-            setShowCreateForm(false)
-            setIsOpen(false)
-        }
-    }
+    const othersHere = useMemo(() => {
+        if (!presence || !activeSchedule) return 0
+        return presence.filter((u) => u.activeScheduleId === activeSchedule._id && u.userId !== currentUser?._id).length
+    }, [presence, activeSchedule, currentUser?._id])
 
-    const handleSelectSchedule = (schedule: Schedule) => {
-        setActiveSchedule(schedule)
-        trackEvent(AnalyticsEventType.SCHEDULE_VIEWED, {
-            schedule_id: schedule._id,
-            name: schedule.name,
-        })
+    const close = () => {
         setIsOpen(false)
+        setRenaming(null)
     }
 
-    const handleDeleteSchedule = async (schedule: Schedule) => {
+    useEffect(() => {
+        if (!isOpen) return
+        const onClick = (e: MouseEvent) => {
+            // The path, not `contains`: a button that swaps itself for the
+            // rename field is gone from the page by the time this runs.
+            if (menuRef.current && !e.composedPath().includes(menuRef.current)) close()
+        }
+        document.addEventListener('click', onClick)
+        return () => document.removeEventListener('click', onClick)
+    }, [isOpen])
+
+    // The server's rules (convex/schedules.ts), so nobody is offered what it
+    // would refuse. One made offline exists only here, so it's theirs.
+    const isAuthor = (schedule: Schedule) => schedule.authorId === currentUser?._id
+    const canRename = (schedule: Schedule) =>
+        isLocalScheduleId(schedule._id) || isAdmin || !!schedule.editorIds?.includes(currentUser?._id ?? '')
+    const canDelete = (schedule: Schedule) => isLocalScheduleId(schedule._id) || isAdmin || isAuthor(schedule)
+
+    const saveName = (schedule: Schedule) => {
+        const name = renaming?.name.trim()
+        setRenaming(null)
+        if (!name || name === schedule.name) return
+        void updateSchedule(schedule._id, { name })
+        trackEvent(AnalyticsEventType.SCHEDULE_EDITED, { schedule_id: schedule._id })
+    }
+
+    /** Why it can't be deleted this minute: a service is using it. */
+    const inUse = async (schedule: Schedule): Promise<string | null> => {
+        const { activeSlides, liveSlideId } = useAppStore.getState()
+        if (liveSlideId && activeSlides.some((slide) => slide.id === liveSlideId && slide.scheduleId === schedule._id)) {
+            return 'One of its slides is on air. Put something else on air, or choose Stop Live Output in the command bar.'
+        }
+        if (isOffline || !churchId) return null
+        // Asked now, not watched: another desk may have started one since.
+        const sessions = await convex.query(api.liveSessions.getActiveSessionByChurch, { churchId }).catch(() => [])
+        if (sessions.some((session) => session.scheduleId === schedule._id)) {
+            return 'A live session is using it. End the session first.'
+        }
+        return null
+    }
+
+    const refuse = async (schedule: Schedule) => {
+        const reason = await inUse(schedule)
+        if (reason) toast.error(`Can't delete “${schedule.name}” now`, { description: reason })
+        return !!reason
+    }
+
+    const handleDelete = async (schedule: Schedule) => {
+        if (await refuse(schedule)) return
         const confirmed = await confirm({
-            title: 'Delete Schedule',
-            message: `Are you sure you want to delete "${schedule.name}"? This will also delete all slides in this schedule.`,
+            title: 'Delete schedule?',
+            message: `“${schedule.name}” and all its slides will be deleted${churchId ? ' for everyone in your church' : ''}. This can't be undone.`,
             type: 'danger',
             confirmText: 'Delete',
         })
-
-        if (confirmed) {
-            deleteSchedule(schedule._id)
-            if (activeSchedule?._id === schedule._id) {
-                setActiveSchedule(null)
-            }
-        }
-    }
-
-    const handleStartEdit = (schedule: Schedule) => {
-        setIsEditing(schedule._id)
-        setEditName(schedule.name)
-    }
-
-    const handleSaveEdit = (scheduleId: string) => {
-        if (editName.trim()) {
-            updateSchedule(scheduleId, { name: editName.trim() })
-            trackEvent(AnalyticsEventType.SCHEDULE_EDITED, {
-                schedule_id: scheduleId,
-                new_name: editName.trim(),
-            })
-        }
-        setIsEditing(null)
+        // It may have gone on air while the question was open.
+        if (!confirmed || await refuse(schedule)) return
+        setDeletingId(schedule._id)
+        const deleted = await deleteSchedule(schedule._id)
+        setDeletingId(null)
+        if (deleted) toast.success(`Deleted “${schedule.name}”`)
     }
 
     return (
-        <>
-            <div className="schedule-selector relative">
-                <button
-                    onClick={() => setIsOpen(!isOpen)}
-                    className="flex items-center gap-2 px-3 py-1.5 text-sm bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-                >
-                    <Calendar className="w-4 h-4" />
-                    <span className="max-w-[150px] truncate">
-                        {activeSchedule?.name || 'Select Schedule'}
+        <div className="relative phone:hidden" ref={menuRef}>
+            <button
+                onClick={() => (isOpen ? close() : setIsOpen(true))}
+                aria-expanded={isOpen}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border-default)] hover:border-[var(--accent-teal)]/30 transition-colors text-xs"
+            >
+                <Calendar className="w-3 h-3 text-[var(--accent-teal)]" />
+                <span className="text-[var(--text-secondary)] font-medium max-w-[120px] truncate">
+                    {activeSchedule?.name || 'No Schedule'}
+                </span>
+                {othersHere > 0 && (
+                    <span className="flex items-center gap-0.5 px-1 py-0.5 bg-[var(--bg-secondary)] rounded text-[9px] text-[var(--text-muted)]"
+                        title={`${othersHere} other team member${othersHere > 1 ? 's' : ''} viewing this schedule`}
+                    >
+                        <Users className="w-2.5 h-2.5" />
+                        {othersHere}
                     </span>
-                    <ChevronDown className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                </button>
+                )}
+                <ChevronDown className={`w-3 h-3 text-[var(--text-muted)] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+            </button>
 
+            <AnimatePresence>
                 {isOpen && (
-                    <div className="absolute top-full left-0 mt-2 w-72 bg-white dark:bg-gray-900 rounded-lg shadow-xl border border-gray-200 dark:border-gray-800 z-50">
-                        {/* Header */}
-                        <div className="flex items-center justify-between p-3 border-b border-gray-200 dark:border-gray-800">
-                            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <motion.div
+                        initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                        transition={{ duration: 0.12 }}
+                        className="absolute top-full left-0 mt-1.5 w-72 rounded-xl bg-[var(--bg-elevated)] shadow-xl border border-[var(--border-default)] overflow-hidden z-50"
+                    >
+                        <div className="px-3 py-2 border-b border-[var(--border-subtle)]">
+                            <span className="text-[10px] font-medium text-[var(--text-muted)] uppercase tracking-wider">
                                 Schedules
                             </span>
-                            <button
-                                onClick={() => setShowCreateForm(true)}
-                                className="p-1 text-primary-600 hover:text-primary-700 rounded hover:bg-primary-50 dark:hover:bg-primary-900/20"
-                                title="Create new schedule"
-                            >
-                                <Plus className="w-4 h-4" />
-                            </button>
                         </div>
 
-                        {/* Create form */}
-                        {showCreateForm && (
-                            <div className="p-3 border-b border-gray-200 dark:border-gray-800">
-                                <div className="flex gap-2">
-                                    <input
-                                        type="text"
-                                        value={newScheduleName}
-                                        onChange={(e) => setNewScheduleName(e.target.value)}
-                                        placeholder="Schedule name..."
-                                        className="flex-1 px-2 py-1 text-sm border border-gray-300 dark:border-gray-700 rounded focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-800 dark:text-white"
-                                        autoFocus
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') handleCreateSchedule()
-                                            if (e.key === 'Escape') setShowCreateForm(false)
-                                        }}
-                                    />
-                                    <button
-                                        onClick={handleCreateSchedule}
-                                        disabled={!newScheduleName.trim()}
-                                        className="p-1 text-green-600 hover:text-green-700 disabled:opacity-50"
-                                    >
-                                        <Check className="w-4 h-4" />
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Schedule list */}
-                        <div className="max-h-64 overflow-y-auto">
+                        <div className="max-h-52 overflow-y-auto">
                             {isLoading ? (
-                                <div className="p-4 text-center text-sm text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2">
-                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                <div className="flex items-center justify-center gap-2 px-3 py-4 text-xs text-[var(--text-muted)]">
+                                    <Loader2 className="w-3 h-3 animate-spin" />
                                     Loading...
                                 </div>
                             ) : schedules.length === 0 ? (
-                                <div className="p-4 text-center text-sm text-gray-500 dark:text-gray-400">
+                                <div className="px-3 py-4 text-xs text-[var(--text-muted)] text-center">
                                     No schedules yet
                                 </div>
                             ) : (
-                                schedules.map((schedule) => (
+                                schedules.map((schedule) => renaming?.id === schedule._id ? (
+                                    <form
+                                        key={schedule._id}
+                                        onSubmit={(e) => { e.preventDefault(); saveName(schedule) }}
+                                        className="flex items-center gap-1 px-2 py-1.5"
+                                    >
+                                        <input
+                                            autoFocus
+                                            value={renaming.name}
+                                            onFocus={(e) => e.target.select()}
+                                            onChange={(e) => setRenaming({ id: schedule._id, name: e.target.value })}
+                                            onKeyDown={(e) => {
+                                                if (e.key !== 'Escape') return
+                                                e.stopPropagation()
+                                                setRenaming(null)
+                                            }}
+                                            aria-label="Schedule name"
+                                            className="flex-1 min-w-0 px-2 py-1 text-xs rounded-md bg-[var(--bg-tertiary)] border border-[var(--border-default)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-teal)]"
+                                        />
+                                        <RowButton type="submit" label="Save name" icon={Check} disabled={!renaming.name.trim()} />
+                                        <RowButton label="Cancel" icon={X} onClick={() => setRenaming(null)} />
+                                    </form>
+                                ) : (
                                     <div
                                         key={schedule._id}
-                                        className={`flex items-center gap-2 p-2 hover:bg-gray-50 dark:hover:bg-gray-800 ${activeSchedule?._id === schedule._id
-                                                ? 'bg-primary-50 dark:bg-primary-900/20'
-                                                : ''
-                                            }`}
+                                        className={`flex items-center pr-1.5 transition-colors ${
+                                            activeSchedule?._id === schedule._id
+                                                ? 'bg-[var(--accent-teal)]/10 text-[var(--accent-teal)]'
+                                                : 'text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]'
+                                        }`}
                                     >
-                                        {isEditing === schedule._id ? (
-                                            <>
-                                                <input
-                                                    type="text"
-                                                    value={editName}
-                                                    onChange={(e) => setEditName(e.target.value)}
-                                                    className="flex-1 px-2 py-1 text-sm border border-gray-300 dark:border-gray-700 rounded focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-800 dark:text-white"
-                                                    autoFocus
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === 'Enter') handleSaveEdit(schedule._id)
-                                                        if (e.key === 'Escape') setIsEditing(null)
-                                                    }}
-                                                />
-                                                <button
-                                                    onClick={() => handleSaveEdit(schedule._id)}
-                                                    className="p-1 text-green-600 hover:text-green-700"
-                                                >
-                                                    <Check className="w-4 h-4" />
-                                                </button>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <button
-                                                    onClick={() => handleSelectSchedule(schedule)}
-                                                    className="flex-1 text-left text-sm text-gray-700 dark:text-gray-300 truncate"
-                                                >
-                                                    {schedule.name}
-                                                </button>
-                                                <button
-                                                    onClick={() => handleStartEdit(schedule)}
-                                                    className="p-1 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
-                                                    title="Edit"
-                                                >
-                                                    <Edit className="w-3 h-3" />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDeleteSchedule(schedule)}
-                                                    className="p-1 text-red-400 hover:text-red-600 dark:text-red-500 dark:hover:text-red-400"
-                                                    title="Delete"
-                                                >
-                                                    <Trash2 className="w-3 h-3" />
-                                                </button>
-                                            </>
+                                        <button
+                                            onClick={() => {
+                                                setActiveSchedule(schedule)
+                                                close()
+                                            }}
+                                            title={schedule.name}
+                                            className="flex-1 min-w-0 flex items-center gap-2 px-3 py-2 text-xs"
+                                        >
+                                            <Calendar className={`w-3.5 h-3.5 flex-shrink-0 ${activeSchedule?._id === schedule._id ? '' : 'text-[var(--text-muted)]'}`} />
+                                            <span className="truncate flex-1 text-left">{schedule.name}</span>
+                                            {activeSchedule?._id === schedule._id && <Check className="w-3 h-3 flex-shrink-0" />}
+                                        </button>
+                                        {canRename(schedule) && (
+                                            <RowButton label={`Rename ${schedule.name}`} icon={Pencil} onClick={() => setRenaming({ id: schedule._id, name: schedule.name })} />
                                         )}
+                                        {canDelete(schedule) && (deletingId === schedule._id
+                                            ? <Loader2 className="w-3.5 h-3.5 m-1.5 animate-spin text-[var(--text-muted)]" aria-label="Deleting" />
+                                            : <RowButton label={`Delete ${schedule.name}`} icon={Trash2} danger disabled={!!deletingId} onClick={() => void handleDelete(schedule)} />)}
                                     </div>
                                 ))
                             )}
                         </div>
-                    </div>
+
+                        <div className="border-t border-[var(--border-subtle)]">
+                            <button
+                                onClick={() => {
+                                    close()
+                                    openModal('scheduleModal')
+                                }}
+                                className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-[var(--accent-teal)] hover:bg-[var(--accent-teal)]/5 transition-colors"
+                            >
+                                <Plus className="w-3.5 h-3.5" />
+                                Create New Schedule
+                            </button>
+                        </div>
+                    </motion.div>
                 )}
-            </div>
-            <ConfirmDialog />
-        </>
+            </AnimatePresence>
+
+            {/* Portalled: the top bar's blur would trap it inside the bar. */}
+            {createPortal(<ConfirmDialog />, document.body)}
+        </div>
+    )
+}
+
+function RowButton({ label, icon: Icon, danger, type = 'button', ...rest }: {
+    label: string
+    icon: typeof Pencil
+    danger?: boolean
+    type?: 'button' | 'submit'
+    disabled?: boolean
+    onClick?: () => void
+}) {
+    return (
+        <button
+            type={type}
+            title={label}
+            aria-label={label}
+            className={`flex-shrink-0 p-1.5 rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-secondary)] disabled:opacity-40 transition-colors ${danger ? 'hover:text-[var(--accent-rose)]' : 'hover:text-[var(--text-primary)]'}`}
+            {...rest}
+        >
+            <Icon className="w-3.5 h-3.5" />
+        </button>
     )
 }
