@@ -135,30 +135,26 @@ export function useSchedules() {
         }
     }, [updateScheduleMutation, isOffline])
 
-    const deleteSchedule = useCallback(async (scheduleId: string) => {
-        if (!scheduleId) return
-        const before = useAppStore.getState().schedules.find((schedule) => schedule._id === scheduleId)
-        deleteScheduleLocal(scheduleId)
-
-        const queue = () => enqueueScheduleOp({ kind: 'delete', scheduleId })
-            .catch((err) => console.warn('[useSchedules] could not queue delete for sync:', err))
-
-        if (isOffline || isLocalScheduleId(scheduleId)) {
-            await queue()
-            return
-        }
-
+    // The server goes first: deleting takes the schedule's slides with it, and
+    // a refusal can't bring those back. Resolves to whether it is gone.
+    const deleteSchedule = useCallback(async (scheduleId: string): Promise<boolean> => {
+        if (!scheduleId) return false
+        const queued = isOffline || isLocalScheduleId(scheduleId)
         try {
-            await deleteScheduleMutation({ scheduleId })
+            if (queued) await enqueueScheduleOp({ kind: 'delete', scheduleId })
+            else await deleteScheduleMutation({ scheduleId })
         } catch (err) {
-            console.error('Failed to delete schedule on server:', err)
-            if (before) {
-                const state = useAppStore.getState()
-                state.setSchedules([...state.schedules, before])
-            }
+            console.error('Failed to delete schedule:', err)
             toast.error(serverMessage(err, "Couldn't delete that schedule"))
+            return false
         }
-    }, [deleteScheduleMutation, deleteScheduleLocal, isOffline])
+
+        const wasActive = useAppStore.getState().activeSchedule?._id === scheduleId
+        deleteScheduleLocal(scheduleId)
+        // Leave nothing open rather than whichever schedule happens to be first.
+        if (wasActive) setActiveSchedule(null)
+        return true
+    }, [deleteScheduleMutation, deleteScheduleLocal, setActiveSchedule, isOffline])
 
     return {
         schedules,
