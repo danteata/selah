@@ -7,6 +7,7 @@ const setCommandBarOpen = vi.fn()
 const setLiveSlide = vi.fn()
 const setMusicPanelQuery = vi.fn()
 const setBiblePanelQuery = vi.fn()
+const openGuide = vi.fn()
 
 let commandBarOpen = true
 
@@ -19,6 +20,7 @@ vi.mock('../../../store/appStore', () => ({
             setLiveSlide,
             setMusicPanelQuery,
             setBiblePanelQuery,
+            openGuide,
             setContextPanelOpen: vi.fn(),
             activeSlides: [],
             liveSlideId: null,
@@ -45,6 +47,14 @@ describe('CommandBar', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         commandBarOpen = true
+    })
+
+    it('offers guide topics after everything else', () => {
+        render(<CommandBar />)
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'black' } })
+        expect(rowTitles().at(-1)).toBe('Clear the screen')
+        fireEvent.click(screen.getByText('The projector is black'))
+        expect(openGuide).toHaveBeenCalledWith('black-screen')
     })
 
     it('offers the dictionary as a command', () => {

@@ -8,6 +8,7 @@ import {
 import { useAppStore } from '../../store/appStore'
 import { useDialog } from '../../hooks/useDialog'
 import { quickActionUnavailableReason } from '../quick-actions/availability'
+import { searchGuide } from '../guide/topics'
 
 interface CommandItem {
     id: string
@@ -32,6 +33,7 @@ export function CommandBar() {
     const setLiveSlide = useAppStore((s) => s.setLiveSlide)
     const activeSchedule = useAppStore((s) => s.activeSchedule)
     const openModal = useAppStore((s) => s.openModal)
+    const openGuide = useAppStore((s) => s.openGuide)
     
     const [query, setQuery] = useState('')
     const [selectedIndex, setSelectedIndex] = useState(0)
@@ -147,6 +149,14 @@ export function CommandBar() {
             action: () => { setLiveSlide(''); handleClose() }
         },
         {
+            id: 'guide',
+            title: 'Guide',
+            description: 'How to do things in Selah, and what to do when something goes wrong',
+            icon: HelpCircle,
+            category: 'navigation',
+            action: () => { openGuide(); handleClose() }
+        },
+        {
             id: 'settings',
             title: 'App Settings',
             description: 'Configure Selah Studio',
@@ -192,10 +202,20 @@ export function CommandBar() {
         },
     ] : []
 
+    // Last, so a search never puts help in front of the thing itself.
+    const guideCommands: CommandItem[] = trimmed.length < 3 ? [] : searchGuide(trimmed).slice(0, 3).map((topic) => ({
+        id: `guide-${topic.id}`,
+        title: topic.title,
+        description: 'In the guide',
+        icon: HelpCircle,
+        category: 'navigation',
+        action: () => { openGuide(topic.id); handleClose() }
+    }))
+
     const filteredCommands = [...dynamicCommands, ...staticCommands.filter(c =>
         c.title.toLowerCase().includes(query.toLowerCase()) ||
         c.description?.toLowerCase().includes(query.toLowerCase())
-    ), ...searchCommands]
+    ), ...searchCommands, ...guideCommands]
 
     const commandCount = filteredCommands.length
 

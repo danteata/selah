@@ -46,6 +46,7 @@ const LowerThirdEditor = lazy(() => import('../components/editor/LowerThirdEdito
 const MediaPicker = lazy(() => import('../components/media/MediaPicker').then((m) => ({ default: m.MediaPicker })))
 const ExternalVideoModal = lazy(() => import('../components/media/ExternalVideoModal').then((m) => ({ default: m.ExternalVideoModal })))
 const PptxImportModal = lazy(() => import('../components/media/PptxImportModal').then((m) => ({ default: m.PptxImportModal })))
+const Guide = lazy(() => import('../components/guide/Guide').then((m) => ({ default: m.Guide })))
 const ServiceCheck = lazy(() => import('../components/live/ServiceCheck').then((m) => ({ default: m.ServiceCheck })))
 const TemplateBrowser = lazy(() => import('../components/templates/TemplateBrowser').then((m) => ({ default: m.TemplateBrowser })))
 const AddAlertModal = lazy(() => import('../components/alerts/AddAlertModal').then((m) => ({ default: m.AddAlertModal })))
@@ -558,6 +559,12 @@ export default function Dashboard() {
                         isOpen={modals.pptxImport}
                         onClose={() => closeModal('pptxImport')}
                     />
+                </Suspense>
+            )}
+
+            {modals.guide && (
+                <Suspense fallback={null}>
+                    <Guide onClose={() => closeModal('guide')} />
                 </Suspense>
             )}
 
